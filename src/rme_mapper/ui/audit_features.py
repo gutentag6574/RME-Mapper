@@ -28,7 +28,15 @@ class AuditFeaturesMixin:
         self.navigation_bar=QWidget(self)
         row=QHBoxLayout(self.navigation_bar)
         row.setContentsMargins(0,0,0,0)
+        row.setSpacing(10)
+        row.addWidget(self.map_title_label)
         self.navigate_edit=QLineEdit()
+        self.navigate_icon = self.navigate_edit.addAction(
+            self.style().standardIcon(QStyle.StandardPixmap.SP_FileDialogContentsView),
+            QLineEdit.ActionPosition.LeadingPosition,
+        )
+        self.navigate_icon.triggered.connect(self.navigate_to_input)
+        self.navigate_edit.setClearButtonEnabled(True)
         self.navigate_edit.setPlaceholderText(tr("audit.search_hint"))
         self.navigate_mode=QComboBox()
         self.navigate_mode.addItem(tr("audit.point_or_latlon"),"wgs84")
@@ -37,13 +45,11 @@ class AuditFeaturesMixin:
         row.addWidget(self.navigate_edit,1)
         row.addWidget(self.navigate_mode)
         self.center_panel.layout().insertWidget(1,self.navigation_bar)
-        self.measure_bar=QWidget(self.map_canvas.viewport())
+        self.measure_bar=QWidget(self.map_canvas)
         self.measure_bar.setObjectName("measurementHUD")
-        from rme_mapper.ui.theme_manager import get_theme_manager
-        hud_p = get_theme_manager().get_palette()
-        self.measure_bar.setStyleSheet(f"QWidget#measurementHUD {{ background: {hud_p.BG_PANEL}; border: 1px solid {hud_p.BORDER}; border-radius: 6px; }}")
         bar=QHBoxLayout(self.measure_bar)
-        bar.setContentsMargins(0,0,0,0)
+        bar.setContentsMargins(3,3,3,3)
+        bar.setSpacing(1)
         self.measure_buttons=[]
         for action in (self.measure_distance_action,self.measure_area_action):
             button=QToolButton()
@@ -65,7 +71,7 @@ class AuditFeaturesMixin:
         bar.addWidget(self.save_measurement_button)
         self.map_canvas._measurement_toolbar=self.measure_bar
         self.measure_bar.adjustSize()
-        self.measure_bar.move(max(12,self.map_canvas.viewport().width()-self.measure_bar.width()-12),56)
+        self.measure_bar.move(max(12,self.map_canvas.viewport().width()-self.measure_bar.width()-60),12)
         self.measure_bar.raise_()
         self._last_measurement=None
         self.map_canvas.measurement_geometry_finished.connect(self.remember_measurement)

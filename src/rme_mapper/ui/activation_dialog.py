@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
 
 from rme_mapper.app_info import APP_NAME, APP_VERSION
 from rme_mapper.i18n import tr
+from rme_mapper.ui.terrain_art import TerrainArt
 from rme_mapper.services.license_service import LicenseCheckResult, LicenseService
 
 
@@ -41,7 +42,7 @@ class ActivationDialog(QDialog):
         self.setWindowTitle(tr("license.dialog_title"))
         self.setModal(True)
         self.setMinimumWidth(460)
-        self.resize(480, 170)
+        self.resize(500, 228)
 
         self._sig_activation_done.connect(self._on_activation_finished)
         self._build_ui(initial_result)
@@ -51,19 +52,31 @@ class ActivationDialog(QDialog):
         return self._result
 
     def _build_ui(self, initial_result: LicenseCheckResult | None) -> None:
-        root = QVBoxLayout(self)
-        root.setContentsMargins(20, 20, 20, 18)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        banner = TerrainArt()
+        banner.setFixedHeight(86)
+        header = QHBoxLayout(banner)
+        header.setContentsMargins(24, 0, 24, 0)
+        title = QLabel(f"{APP_NAME} <small>{APP_VERSION}</small>")
+        title.setStyleSheet("font-size: 24px; font-weight: 700; color: white;")
+        header.addWidget(title)
+        header.addStretch()
+        layout.addWidget(banner)
+        root = QVBoxLayout()
+        root.setContentsMargins(24, 20, 24, 20)
         root.setSpacing(12)
-
-        title_lbl = QLabel(f"{APP_NAME} {APP_VERSION}", self)
-        title_lbl.setStyleSheet("font-size: 16px; font-weight: 700;")
-        root.addWidget(title_lbl)
+        layout.addLayout(root)
 
         self.key_edit = QLineEdit(self)
+        prompt = tr("license.key_label").rstrip(":")
+        self.key_edit.setAccessibleName(prompt)
         self.key_edit.setObjectName("licenseKeyInput")
-        self.key_edit.setPlaceholderText("GPM-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX")
+        self.key_edit.setPlaceholderText(prompt)
+        self.key_edit.setToolTip("GPM-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX")
         self.key_edit.setClearButtonEnabled(True)
-        self.key_edit.setStyleSheet("font-family: Consolas, monospace; font-size: 13px;")
+        self.key_edit.setMinimumHeight(38)
         self.key_edit.returnPressed.connect(self._on_activate_clicked)
         root.addWidget(self.key_edit)
 

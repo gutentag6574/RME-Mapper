@@ -16,6 +16,7 @@ from PySide6.QtCore import (
 from PySide6.QtGui import QBrush, QColor, QFont
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QBoxLayout,
     QComboBox,
     QHBoxLayout,
     QHeaderView,
@@ -24,6 +25,8 @@ from PySide6.QtWidgets import (
     QPushButton,
     QTableWidget,
     QTableWidgetItem,
+    QToolButton,
+    QSplitter,
     QVBoxLayout,
     QWidget,
 )
@@ -48,6 +51,8 @@ class PointsPanel(QWidget):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setObjectName("pointsPanel")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
+        self._had_points = False
 
         self._active_group_filter: str | None = None
         self._search_debounce_timer = QTimer(self)
@@ -59,65 +64,76 @@ class PointsPanel(QWidget):
 
     def _setup_ui(self) -> None:
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setContentsMargins(8, 6, 8, 6)
         layout.setSpacing(6)
 
         # 1. Заголовок блока и счетчик точек
         points_header_layout = QHBoxLayout()
+        title_row = QHBoxLayout()
+        points_header_layout.addLayout(title_row)
         self.title_label = QLabel()
         points_font = QFont()
         points_font.setBold(True)
         points_font.setPointSize(11)
         self.title_label.setFont(points_font)
-        points_header_layout.addWidget(self.title_label)
-        points_header_layout.addStretch()
+        self.expand_button = QToolButton()
+        self.expand_button.setObjectName("expandTable")
+        self.expand_button.setCheckable(True)
+        self.expand_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        title_row.addWidget(self.expand_button)
+        title_row.addWidget(self.title_label)
 
         self.count_label = QLabel()
         self.count_label.setObjectName("pointCountLabel")
         count_font = QFont()
         count_font.setPointSize(10)
         self.count_label.setFont(count_font)
-        self.count_label.setStyleSheet("color: #6B7280;")
-        points_header_layout.addWidget(self.count_label)
+        self.title_label.setObjectName("pointsTitle")
+        title_row.addWidget(self.count_label)
+        title_row.addStretch()
         layout.addLayout(points_header_layout)
 
         # 2. Поле поиска и компактный фильтр категории
         filter_layout = QHBoxLayout()
         filter_layout.setSpacing(4)
+        search_row = QHBoxLayout()
+        selectors = QHBoxLayout()
+        filter_layout.addLayout(search_row, 3)
+        filter_layout.addLayout(selectors, 2)
 
         self.search_input = QLineEdit(self)
         self.search_input.setObjectName("searchPointInput")
         self.search_input.setClearButtonEnabled(True)
-        self.search_input.setMaximumWidth(480)
         self.search_input.textChanged.connect(self._on_search_text_changed)
-        filter_layout.addWidget(self.search_input, stretch=1)
+        search_row.addWidget(self.search_input, stretch=1)
 
         self.category_combo = QComboBox(self)
         self.category_combo.setObjectName("categoryFilterCombo")
         self.category_combo.setMinimumWidth(115)
-        self.category_combo.setMaximumWidth(220)
         self.category_combo.addItem(tr("category.all"), None)
         self.category_combo.currentIndexChanged.connect(self._on_category_filter_changed)
-        filter_layout.addWidget(self.category_combo, stretch=1)
+        selectors.addWidget(self.category_combo, stretch=1)
 
         self.group_combo = QComboBox(self)
         self.group_combo.setObjectName("groupFilterCombo")
         self.group_combo.setMinimumWidth(110)
-        self.group_combo.setMaximumWidth(200)
         self.group_combo.addItem(tr("filter.all_groups"), None)
         self.group_combo.addItem(tr("filter.no_group"), "__ungrouped__")
         self.group_combo.currentIndexChanged.connect(self._on_group_filter_changed)
-        filter_layout.addWidget(self.group_combo, stretch=1)
+        selectors.addWidget(self.group_combo, stretch=1)
 
         self.btn_reset_filters = QPushButton(tr("filter.reset"), self)
         self.btn_reset_filters.setObjectName("btnResetFilters")
+        self.btn_reset_filters.setFixedWidth(92)
         self.btn_reset_filters.setToolTip(tr("filter.reset_tooltip"))
         self.btn_reset_filters.setEnabled(False)
         self.btn_reset_filters.clicked.connect(self.reset_filters)
-        filter_layout.addWidget(self.btn_reset_filters)
+        search_row.addWidget(self.btn_reset_filters)
 
-        filter_layout.addStretch()
-        layout.addLayout(filter_layout)
+        self.filters = QWidget()
+        filter_layout.setContentsMargins(0, 0, 0, 0)
+        self.filters.setLayout(filter_layout)
+        layout.addWidget(self.filters)
 
         # 3. Кнопки добавления, редактирования и удаления точки (единая высота и стиль)
         btn_row_layout = QHBoxLayout()
@@ -148,8 +164,9 @@ class PointsPanel(QWidget):
 
         for button in (self.btn_add, self.btn_edit, self.btn_delete):
             button.setMaximumWidth(180)
-        btn_row_layout.addStretch()
-        layout.addLayout(btn_row_layout)
+        points_header_layout.addLayout(btn_row_layout)
+        self._header_layout = points_header_layout
+        self._filter_layout = filter_layout
 
         # 4. Таблица точек
         self.points_table = QTableWidget(0, 6, self)
@@ -158,6 +175,9 @@ class PointsPanel(QWidget):
         self.points_table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.points_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.points_table.verticalHeader().setVisible(False)
+        self.points_table.verticalHeader().setDefaultSectionSize(32)
+        self.points_table.setShowGrid(False)
+        self.points_table.setAlternatingRowColors(True)
 
         header = self.points_table.horizontalHeader()
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
@@ -166,8 +186,8 @@ class PointsPanel(QWidget):
         header.setSectionResizeMode(3, QHeaderView.ResizeMode.Interactive)
         header.setSectionResizeMode(4, QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(5, QHeaderView.ResizeMode.ResizeToContents)
-        self.points_table.setColumnWidth(2, 85)
-        self.points_table.setColumnWidth(3, 85)
+        self.points_table.setColumnWidth(2, 110)
+        self.points_table.setColumnWidth(3, 110)
 
         self.points_table.cellDoubleClicked.connect(self.row_double_clicked.emit)
         self.points_table.itemSelectionChanged.connect(self.selection_changed.emit)
@@ -197,8 +217,32 @@ class PointsPanel(QWidget):
         self.points_table.keyPressEvent = table_key_press
 
         layout.addWidget(self.points_table, stretch=1)
-
+        self.expand_button.toggled.connect(self._set_expanded)
         self.retranslate_ui()
+
+    def _set_expanded(self, expanded: bool) -> None:
+        self._fit_rows()
+        self.filters.setVisible(expanded)
+        self.points_table.setVisible(expanded)
+        self.btn_edit.setVisible(expanded)
+        self.btn_delete.setVisible(expanded)
+        self.expand_button.setArrowType(Qt.ArrowType.DownArrow if expanded else Qt.ArrowType.RightArrow)
+        self.expand_button.setToolTip(tr("points.collapse" if expanded else "points.expand"))
+        self.expand_button.setAccessibleName(self.expand_button.toolTip())
+        # Update the splitter itself so the map immediately reclaims unused space.
+        splitter = self.parentWidget()
+        if isinstance(splitter, QSplitter) and splitter.indexOf(self) == 1:
+            if expanded:
+                self.setMaximumHeight(16777215)
+                height = getattr(self, "_expanded_height", 210)
+            else:
+                if self.isVisible() and self.height() > 100:
+                    self._expanded_height = self.height()
+                height = self.layout().sizeHint().height()
+                self.setMaximumHeight(height)
+            splitter.setSizes([max(1, splitter.height() - height - splitter.handleWidth()), height])
+        else:
+            self.setMaximumHeight(16777215 if expanded else self.layout().sizeHint().height())
 
     def keyPressEvent(self, event: Any) -> None:
         """Обработка горячих клавиш панели."""
@@ -217,6 +261,21 @@ class PointsPanel(QWidget):
             event.accept()
             return
         super().keyPressEvent(event)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._fit_rows()
+
+    def _fit_rows(self) -> None:
+        direction = QBoxLayout.Direction
+        narrow = self.width() < 520 and self.expand_button.isChecked()
+        self._header_layout.setDirection(direction.TopToBottom if narrow else direction.LeftToRight)
+        self._filter_layout.setDirection(direction.TopToBottom if narrow else direction.LeftToRight)
+        header = self.points_table.horizontalHeader()
+        mode = QHeaderView.ResizeMode
+        header.setSectionResizeMode(1, mode.Interactive if narrow else mode.Stretch)
+        if narrow:
+            self.points_table.setColumnWidth(1, 150)
 
     def set_group_filter(self, group_id: str | None) -> None:
         """Установка фильтра по группе (None = все, '__ungrouped__', или group_id)."""
@@ -350,6 +409,9 @@ class PointsPanel(QWidget):
                 self.count_label.setText(tr("points.count_filtered", shown=shown, total=total))
             else:
                 self.count_label.setText(tr("points.count_total", count=total))
+        if bool(total) != self._had_points:
+            self._had_points = bool(total)
+            self.expand_button.setChecked(self._had_points)
         self.count_changed.emit(total, shown)
         self._update_reset_button_state()
 
@@ -445,6 +507,9 @@ class PointsPanel(QWidget):
                 self.count_label.setText(tr("points.count_filtered", shown=shown, total=total))
             else:
                 self.count_label.setText(tr("points.count_total", count=total))
+        if bool(total) != self._had_points:
+            self._had_points = bool(total)
+            self.expand_button.setChecked(self._had_points)
         self.count_changed.emit(total, shown)
         self._update_reset_button_state()
 
@@ -484,6 +549,7 @@ class PointsPanel(QWidget):
             tr("table.col_radius"),
         ])
         self._update_counter()
+        self._set_expanded(self.expand_button.isChecked())
 
     def set_buttons_enabled(
         self,
@@ -877,6 +943,15 @@ class PointsPanel(QWidget):
         model = self.points_table.selectionModel()
         if not model or not target_ids:
             return
+
+        # A map search or "select group" can explicitly target filtered points.
+        # Reveal them before selection so bulk actions have no invisible targets.
+        if self._active_group_filter is not None or self.search_input.text().strip() or self.category_combo.currentIndex() > 0:
+            for row in range(self.points_table.rowCount()):
+                item = self.points_table.item(row, 0)
+                if self.points_table.isRowHidden(row) and item and str(item.data(Qt.ItemDataRole.UserRole)) in target_ids:
+                    self.reset_filters()
+                    break
 
         table_model = self.points_table.model()
         selection = QItemSelection()

@@ -122,8 +122,18 @@ def test_05_installer_iss_configuration() -> None:
     # Должна быть безопасная per-user установка (не требующая администратора)
     assert "PrivilegesRequired=lowest" in content
     assert "DefaultDirName={autopf}" in content
-    assert "ChangesAssociations=yes" in content
-    assert ".gpmap" in content
+    # Обычный запуск регистрирует проекты. Изолированную установку можно
+    # включить только явным параметром при тихом запуске.
+    assert "ChangesAssociations=not IsIsolated" in content
+    assert "CreateUninstallRegKey=not IsIsolated" in content
+    assert "Result := WizardSilent and (ExpandConstant('{param:ISOLATED|0}') = '1');" in content
+    registry = [line for line in content.splitlines() if line.startswith("Root: ")]
+    for extension in (".gpmap", ".rmeproject"):
+        assert any(f'Classes\\{extension}"' in line and "GeoPointMapper.Project" in line for line in registry)
+    assert all(line.startswith("Root: HKCU;") and "Check: not IsIsolated" in line for line in registry)
+    shortcuts = content.split("[Icons]", 1)[1].split("[Registry]", 1)[0].splitlines()
+    assert any(line.startswith('Name: "{group}') for line in shortcuts)
+    assert all("Check: not IsIsolated" in line for line in shortcuts if line.startswith("Name:"))
     assert "GeoPointMapper-{#MyAppVersion}-Setup-x64" in content
 
 

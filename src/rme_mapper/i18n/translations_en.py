@@ -31,7 +31,7 @@ TRANSLATIONS_EN: dict[str, str] = {
     "audit.coordinate_format": 'New point input format',
     "audit.precision": 'DD decimal places when copying',
     "audit.separator": 'Copied coordinate separator',
-    "audit.search_hint": 'Point name / number or coordinates → Enter',
+    "audit.search_hint": 'Find a point or coordinates',
     "audit.point_or_latlon": 'Point / latitude, longitude',
     "audit.map_xy": 'X, Y in map CRS',
     "audit.clear_measurements": 'Clear measurements',
@@ -42,7 +42,7 @@ TRANSLATIONS_EN: dict[str, str] = {
     "audit.no_field_data": 'No supported waypoints or tracks found.',
     "audit.import_field_confirm": 'Add {points} points and {tracks} lines/polygons? Import can be undone.',
     "audit.measurement": 'Saved measurement',
-    "audit.crs_search": 'Search by CRS name or EPSG code (at least two characters)',
+    "audit.crs_search": 'Search by CRS name or EPSG code',
     "audit.wms_layers": 'WMS layer names',
     "audit.wms_create": 'Create WMS 1.1.1 / EPSG:3857',
     "audit.open_osm": 'Open in OpenStreetMap',
@@ -50,6 +50,12 @@ TRANSLATIONS_EN: dict[str, str] = {
     "audit.open_yandex": 'Open in Yandex Maps',
 
     "ux.rasters": 'Overlays',
+    "ux.raster_zoom": 'Zoom to layer',
+    "ux.raster_hint": 'Select a GeoTIFF or an image with a world file.',
+    "ux.raster_drop": 'Drop a GeoTIFF or an image with a world file onto the map.',
+    "ux.raster_no_map": 'Open a map first.',
+    "ux.raster_opacity_error": 'Opacity must be between 0 and 100%.',
+    "ux.raster_outside": 'The image is outside the online map. Check the georeferencing and coordinate system.',
 
     "ux.favorite_crs": 'Add / remove CRS favorite',
     "ux.choose_crs": 'Choose a CRS: EPSG code or WKT',
@@ -70,6 +76,7 @@ TRANSLATIONS_EN: dict[str, str] = {
     "ux.georef_step_crs": '1. Coordinate system',
     "ux.georef_step_points": '2. Control points',
     "ux.georef_step_review": '3. Review',
+    "ux.georef_review_short": '2. Review',
     "ux.next": 'Next',
     "ux.back": 'Back',
     "ux.ready_binding": 'Existing georeferencing found. No control points required.',
@@ -81,7 +88,6 @@ TRANSLATIONS_EN: dict[str, str] = {
     "ux.raster_up": 'Up',
     "ux.raster_down": 'Down',
     "ux.raster_remove": 'Remove',
-    "ux.raster_crs_mismatch": 'Overlay CRS must match the map: {crs}. Reproject the image before adding it.',
 
     "ux.bottom_points": 'Points table at bottom',
     "ux.auto_properties": 'Hide empty properties panel',
@@ -180,10 +186,16 @@ TRANSLATIONS_EN: dict[str, str] = {
     "quick_start.text": "1. Open a map or project.\n2. Add points manually or import a table.\n3. Select a point to edit its properties.\n4. Export the map or objects from the Export menu.",
 
     # Empty startup overlay
+    "zoom.in": "Zoom in",
+    "zoom.out": "Zoom out",
+    "toolbar.online": "Online",
+    "toolbar.overlay": "Overlay",
+    "points.expand": "Expand table",
+    "points.collapse": "Collapse table",
     "startup.title": "GeoPoint Mapper",
     "startup.no_map": "No map loaded",
     "startup.instruction": "Open a georeferenced map\nto start working.",
-    "startup.open_map_btn": "📂  Open Map...",
+    "startup.open_map_btn": "Open Map",
 
     # Status Bar
     "status.no_map": "No map loaded",
@@ -215,7 +227,7 @@ TRANSLATIONS_EN: dict[str, str] = {
     "properties.zone": "Zone:",
     "properties.radius": "Zone Radius:",
     "properties.zone_color": "Zone Color:",
-    "properties.opacity": "Zone Opacity:",
+    "properties.opacity": "Opacity:",
 
     # Common words and buttons
     "common.yes": "Yes",
@@ -755,7 +767,7 @@ TRANSLATIONS_EN: dict[str, str] = {
     "dialog.map.select_file_title": "Select Map File",
     "dialog.map.filter_all_maps": "Map and image files (*.gpkg *.tif *.tiff *.png *.jpg *.jpeg *.pgw *.pngw *.jgw *.jpgw *.jpegw *.tfw *.tifw *.tiffw *.wld);;GeoPackage files (*.gpkg);;GeoTIFF files (*.tif *.tiff);;Image files (*.png *.jpg *.jpeg);;World files (*.pgw *.pngw *.jgw *.jpgw *.jpegw *.tfw *.tifw *.tiffw *.wld);;All files (*.*)",
     "dialog.georef.file_filter": "Images and world files (*.png *.jpg *.jpeg *.tif *.tiff *.pgw *.pngw *.jgw *.jpgw *.jpegw *.tfw *.tifw *.tiffw *.wld);;All files (*.*)",
-    "dialog.georef.crs_help": "UTM 39N: EPSG:32639. X = Easting, Y = Northing (metres). A world file contains no CRS: provide a companion .prj or specify the CRS here.",
+    "dialog.georef.crs_help": "Select the coordinate system of the original image. It could not be detected automatically.",
     "dialog.georef.crs_required": "Specify the image CRS, e.g. EPSG:32639 for WGS 84 / UTM zone 39N.",
     "dialog.georef.imported_binding": "Existing georeferencing loaded. Check the CRS and click Apply. Control points are not required.",
     "layer.raster": "Raster",
@@ -1233,8 +1245,8 @@ TRANSLATIONS_EN: dict[str, str] = {
     "window.close": "Close",
 
     # Hydrogen UI, Toolbar, Empty State & Usability
-    "startup.open_project_btn": "📁  Open Project...",
-    "startup.drag_drop_hint": "Or drag & drop a map (.gpkg, .tif) or project (.gpmap) file here",
+    "startup.open_project_btn": "Open Project",
+    "startup.drag_drop_hint": "Or drop a file here",
     "startup.recent_files": "Recent Files",
     "toolbar.group_open": "Open",
     "toolbar.open_map": "Map",

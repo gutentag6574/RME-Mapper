@@ -359,12 +359,14 @@ def test_25_startup_overlay_translation(qapp):
     win.switch_language("ru")
     assert win.map_canvas.empty_title_lbl.text() == "GeoPoint Mapper"
     assert win.map_canvas.empty_status_lbl.text() == "Карта не загружена"
-    assert win.map_canvas.btn_open_map.text() == "📂  Открыть карту..."
+    assert win.map_canvas.btn_open_map.text() == "Открыть карту"
+    assert not win.map_canvas.btn_open_map.icon().isNull()
 
     win.switch_language("en")
     assert win.map_canvas.empty_title_lbl.text() == "GeoPoint Mapper"
     assert win.map_canvas.empty_status_lbl.text() == "No map loaded"
-    assert win.map_canvas.btn_open_map.text() == "📂  Open Map..."
+    assert win.map_canvas.btn_open_map.text() == "Open Map"
+    assert not win.map_canvas.btn_open_map.icon().isNull()
     win.close()
 
 

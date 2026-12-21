@@ -146,6 +146,7 @@ class ProjectController(QObject):
                 map_profile=profile,
                 groups=groups,
                 preserve_map_data=preserve_map,
+                project_dir=self._current_project_path.parent if self._current_project_path else None,
             )
             curr_path = str(self._current_project_path) if self._current_project_path else None
             self._project_service.save_recovery_snapshot(project_data, curr_path)
@@ -343,10 +344,21 @@ class ProjectController(QObject):
             raise
 
     def _resolve_and_apply_project(self, project: ProjectData, path: Path | None) -> bool:
-        overlay_base = path.parent if path else get_project_root()
-        restored_overlays = [dict(item, path=str((overlay_base / item["path"]).resolve())) if not Path(item["path"]).is_absolute() else dict(item) for item in project.map.raster_overlays]
         """Разрешение связанных слоев карты и применение структуры проекта."""
         from rme_mapper.services.runtime_capabilities import RuntimeCapabilities
+
+        overlay_base = path.parent if path else get_project_root()
+        restored_overlays = copy.deepcopy(project.map.raster_overlays)
+        for item in restored_overlays:
+            if not item.get("path"):
+                continue
+            source = Path(item["path"])
+            if not source.is_absolute():
+                candidate = overlay_base / source
+                # Older files may store paths relative to the application.
+                if not candidate.is_file() and (get_project_root() / source).is_file():
+                    candidate = get_project_root() / source
+                item["path"] = str(candidate.resolve())
 
         if project.map.source_type == "online_xyz":
             if not RuntimeCapabilities.supports_online_maps():

@@ -99,6 +99,27 @@ class GeoreferenceService:
         return {"image_path": image, "world_file": world, "affine": affine, "crs": crs}
 
     @staticmethod
+    def read_image_binding(path: Path | str) -> dict[str, Any] | None:
+        """Prefer the selected world file, filling in a missing CRS from GeoTIFF."""
+        binding = GeoreferenceService.read_world_file(path)
+        image = binding["image_path"] if binding else Path(path).resolve()
+        if image.suffix.lower() not in (".tif", ".tiff") or (binding and binding["crs"]):
+            return binding
+
+        from rme_mapper.backends import BackendFactory, get_raster_backend
+        if BackendFactory.supports_geotiff():
+            backend = get_raster_backend()
+            try:
+                info = backend.inspect_raster(image)
+                if binding:
+                    binding["crs"] = info.get("crs")
+                elif info.get("is_valid_georef"):
+                    binding = {"image_path": image, "affine": info["transform"], "crs": info["crs"]}
+            finally:
+                backend.close(image)
+        return binding
+
+    @staticmethod
     def inspect_image(path: Path | str) -> dict[str, Any]:
         """Инспекция метаданных растрового изображения без полной загрузки в память."""
         from rme_mapper.i18n import tr
@@ -140,8 +161,9 @@ class GeoreferenceService:
                     )
 
                 # Проверка ориентации EXIF
-                transposed = ImageOps.exif_transpose(img)
-                w, h = transposed.size if transposed else (raw_w, raw_h)
+                # Avoid decoding the entire raster just to determine its orientation.
+                swap_axes = img.getexif().get(274) in (5, 6, 7, 8)
+                w, h = (raw_h, raw_w) if swap_axes else (raw_w, raw_h)
 
                 has_alpha = "A" in mode or mode == "RGBA"
 
@@ -192,6 +214,24 @@ class GeoreferenceService:
             data = resampled.tobytes("raw", "RGBA")
             qimg = QImage(data, resampled.width, resampled.height, resampled.width * 4, QImage.Format.Format_RGBA8888)
             return qimg.copy(), (full_w, full_h)
+
+    @staticmethod
+    def load_overlay_image(path: Path | str, max_dimension: int | None = None) -> tuple[QImage, tuple[int, int]]:
+        """Read a bounded GeoTIFF preview with its alpha/mask and original dimensions."""
+        from rme_mapper.backends import BackendFactory, get_raster_backend
+        if Path(path).suffix.lower() in (".tif", ".tiff") and BackendFactory.supports_geotiff():
+            backend = get_raster_backend()
+            try:
+                rgba, meta = backend.read_preview(path, max_dimension=max_dimension or 4096)
+                data = np.ascontiguousarray(rgba)
+                height, width = data.shape[:2]
+                image = QImage(data.data, width, height, width * 4, QImage.Format.Format_RGBA8888)
+                return image.copy(), (meta["full_width"], meta["full_height"])
+            finally:
+                backend.close(path)
+        if max_dimension:
+            return GeoreferenceService.load_preview_image(path, max_dimension)
+        return GeoreferenceService.load_full_image(path)
 
     @staticmethod
     def load_full_image(path: Path | str) -> tuple[QImage, tuple[int, int]]:

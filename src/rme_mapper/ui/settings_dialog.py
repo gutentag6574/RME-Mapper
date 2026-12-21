@@ -342,10 +342,10 @@ class SettingsDialog(QDialog):
         self.shape.setCurrentIndex(max(0, self.shape.findData(defaults.get("symbol", "circle"))))
         points.addRow(tr("audit.shape"), self.shape)
 
-        self.size = QDoubleSpinBox(grp_pts)
-        self.size.setRange(2, 64)
-        self.size.setValue(float(defaults.get("size", 12)))
-        points.addRow(tr("audit.marker_size"), self.size)
+        self.marker_size = QDoubleSpinBox(grp_pts)
+        self.marker_size.setRange(2, 64)
+        self.marker_size.setValue(float(defaults.get("size", 12)))
+        points.addRow(tr("audit.marker_size"), self.marker_size)
 
         color_row = QHBoxLayout()
         self.color = QLineEdit(defaults.get("color", "#dc1e1e"), grp_pts)
@@ -1005,7 +1005,7 @@ class SettingsDialog(QDialog):
             json.dumps(
                 {
                     "symbol": self.shape.currentData(),
-                    "size": self.size.value(),
+                    "size": self.marker_size.value(),
                     "color": QColor(self.color.text()).name(),
                     "zone_enabled": self.zone.isChecked(),
                     "radius_m": self.radius.value(),

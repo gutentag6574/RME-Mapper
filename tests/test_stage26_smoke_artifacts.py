@@ -12,7 +12,6 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import zipfile
 
@@ -74,14 +73,12 @@ def test_01_standalone_exe_clean_machine_smoke() -> None:
         marker.unlink()
 
 
-def test_02_portable_zip_unicode_and_spaces_path_smoke() -> None:
+def test_02_portable_zip_unicode_and_spaces_path_smoke(tmp_path: Path) -> None:
     """Проверка распаковки Portable ZIP в путь с пробелами и кириллицей и запуска."""
     zip_path = RELEASE_DIR / "portable" / f"GeoPointMapper-{APP_VERSION}-portable.zip"
     assert zip_path.exists(), f"Архив не найден: {zip_path}"
 
-    test_extract_dir = ROOT_DIR / "scratch" / "Тест GeoPoint Mapper" / "Portable"
-    if test_extract_dir.exists():
-        shutil.rmtree(test_extract_dir, ignore_errors=True)
+    test_extract_dir = tmp_path / "Тест GeoPoint Mapper" / "Portable"
     test_extract_dir.mkdir(parents=True, exist_ok=True)
 
     # Распаковка
@@ -111,15 +108,13 @@ def test_02_portable_zip_unicode_and_spaces_path_smoke() -> None:
         marker.unlink()
 
 
-def test_03_installer_install_smoke_and_uninstall() -> None:
+def test_03_installer_install_smoke_and_uninstall(tmp_path: Path) -> None:
     """Проверка установки через инсталлятор, запуска и деинсталляции."""
     installer_path = RELEASE_DIR / "installer" / f"GeoPointMapper-{APP_VERSION}-Setup-x64.exe"
     assert installer_path.exists(), f"Инсталлятор не найден: {installer_path}"
 
-    install_target = ROOT_DIR / "scratch" / "Тест Установки" / "Installed App"
-    if install_target.exists():
-        shutil.rmtree(install_target, ignore_errors=True)
-    install_target.mkdir(parents=True, exist_ok=True)
+    install_target = tmp_path / "Тест Установки" / "Installed App"
+    install_log = tmp_path / "install.log"
 
     # 1. Тихая установка
     cmd_install = [
@@ -128,13 +123,22 @@ def test_03_installer_install_smoke_and_uninstall() -> None:
         "/VERYSILENT",
         "/SUPPRESSMSGBOXES",
         "/CURRENTUSER",
+        "/ISOLATED=1",
+        f"/LOG={install_log}",
         f'/DIR={install_target}',
     ]
     res_install = subprocess.run(cmd_install, capture_output=True, text=True, timeout=60)
-    assert res_install.returncode == 0, f"Установка завершилась с ошибкой: {res_install.stderr}"
+    if res_install.returncode:
+        log = install_log.read_text(encoding="utf-8-sig", errors="replace") if install_log.exists() else ""
+        pytest.fail(f"Ошибка установки {res_install.returncode}: {res_install.stderr}\n{log[-3500:]}")
 
     installed_exe = install_target / "GeoPointMapper.exe"
     assert installed_exe.exists(), f"Установленный EXE не найден: {installed_exe}"
+    standalone = RELEASE_DIR / "standalone" / f"GeoPointMapper-{APP_VERSION}" / installed_exe.name
+    assert _compute_sha256(installed_exe) == _compute_sha256(standalone), "В установщике другая сборка EXE"
+    icons = install_target / "_internal" / "rme_mapper" / "resources"
+    for name in ("up.svg", "down.svg"):
+        assert (icons / name).is_file(), f"В установщике отсутствует {name}"
 
     # 2. Запуск установленного приложения
     cmd_smoke = [str(installed_exe), "--smoke-test"]

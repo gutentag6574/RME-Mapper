@@ -29,7 +29,7 @@ class LayersPanel(QWidget):
 
     def _setup_ui(self) -> None:
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setContentsMargins(10, 10, 10, 10)
         layout.setSpacing(6)
         layout.setAlignment(Qt.AlignmentFlag.AlignTop)
 
@@ -51,7 +51,7 @@ class LayersPanel(QWidget):
         self.empty_label = QLabel(self)
         self.empty_label.setObjectName("layersEmptyLabel")
         self.empty_label.setWordWrap(True)
-        self.empty_label.setStyleSheet("color: #6B7280; padding: 8px 4px;")
+        self.empty_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(self.empty_label)
 
         self.retranslate_ui()

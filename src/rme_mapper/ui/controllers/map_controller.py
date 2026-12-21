@@ -225,6 +225,8 @@ class MapController(QObject):
         self._active_crs = "OGC:CRS84"
         self._layers_panel.clear_layers()
         self._map_canvas.set_error(err_msg)
+        if self._on_map_unloaded:
+            self._on_map_unloaded()
         self._set_status(status_msg)
         self._points_panel.set_buttons_enabled(add=False, edit=False, delete=False)
 
@@ -280,8 +282,13 @@ class MapController(QObject):
         if not effective_key:
             effective_key = provider.get_effective_api_key()
 
-        # 3. Закрываем локальный растровый бэкенд и очищаем слои предыдущей карты
-        self._clear_previous_map_layers()
+        # A provider change keeps the current project and Web Mercator view.
+        # An explicit profile (including opening another project) replaces both.
+        previous = self._active_profile
+        switching = profile is None and previous is not None and previous.source_type == "online_xyz"
+        if not switching:
+            self._clear_previous_map_layers()
+            self._map_canvas.resetTransform()
 
         # 5. Устанавливаем онлайн-подложку на холст
         self._active_crs = "EPSG:3857"
@@ -295,24 +302,25 @@ class MapController(QObject):
             crs="EPSG:3857",
             provider_id=provider.id,
             map_type=provider.map_type.value,
+            base_dir=previous.base_dir if switching else None,
+            raster_overlays=previous.raster_overlays if switching else [],
+            annotations=previous.annotations if switching else [],
         )
 
         self._map_canvas.set_online_basemap(provider, api_key=effective_key)
 
         # 6. Обновляем статус и заголовок
         self._update_title(f"{tr('map.title_prefix')}: {provider.name}")
-        status_text = f"{tr('status.online_map_prefix')}: {provider.name} | EPSG:3857"
-        self._set_status(status_text)
+        self._set_status("")
         self._points_panel.set_buttons_enabled(add=True)
 
-        # 7. Оповещаем о смене CRS (пересчет координат пользовательских точек)
-        self._on_map_loaded(self._active_crs)
-
-        # 8. Центрирование / подгонка
-        if self._point_service and len(self._point_service) > 0:
-            self._map_canvas.zoom_to_group(list(self._point_service))
-        else:
-            self._map_canvas.center_on_map_coordinates(4180000.0, 7500000.0)
+        if not switching:
+            if self._point_service and len(self._point_service) > 0 and profile is None:
+                self._map_canvas.zoom_to_group(list(self._point_service))
+            else:
+                self._map_canvas.center_on_map_coordinates(4180000.0, 7500000.0)
+            # Restored overlays take precedence over the initial view.
+            self._on_map_loaded(self._active_crs)
 
         if self._settings_service:
             self._settings_service.set_last_online_provider(provider.id)
@@ -460,7 +468,7 @@ class MapController(QObject):
                 self._layers_panel.set_layers([raster_layer])
                 self._update_title(f"{tr('map.title_prefix')}: {map_title}")
                 status_text = f"{tr('map.title_prefix')}: {map_title} | {self._active_crs} | {tr('status.raster_prefix')}: {info['width']}×{info['height']}"
-                self._set_status(status_text)
+                self._set_status(status_text, 3500)
                 self._points_panel.set_buttons_enabled(add=True)
                 logger.info("Растровая карта успешно загружена. %s", status_text)
 
@@ -544,7 +552,7 @@ class MapController(QObject):
             # Обновляем заголовок и строку состояния
             self._update_title(f"{tr('map.title_prefix')}: {map_title}")
             status_text = f"{tr('map.title_prefix')}: {map_title} | {self._active_crs} | {tr('status.layers_prefix')}: {len(successfully_loaded)}"
-            self._set_status(status_text)
+            self._set_status(status_text, 3500)
             self._points_panel.set_buttons_enabled(add=True)
             logger.info("Карта успешно загружена. %s", status_text)
 
@@ -646,7 +654,7 @@ class MapController(QObject):
             self._layers_panel.set_layers([raster_layer])
             self._update_title(f"{tr('map.title_prefix')}: {display_name}")
             status_text = f"{tr('status.image_prefix')}: {display_name} | {self._active_crs} | {full_size[0]}×{full_size[1]}"
-            self._set_status(status_text)
+            self._set_status(status_text, 3500)
             self._points_panel.set_buttons_enabled(add=True)
             logger.info("Геопривязанное изображение успешно загружено: %s", status_text)
 

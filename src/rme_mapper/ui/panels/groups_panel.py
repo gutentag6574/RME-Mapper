@@ -64,7 +64,7 @@ class GroupsPanel(QWidget):
 
     def _setup_ui(self) -> None:
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setContentsMargins(10, 10, 10, 10)
         layout.setSpacing(6)
 
         # 1. Шапка: заголовок и понятная кнопка создания группы.

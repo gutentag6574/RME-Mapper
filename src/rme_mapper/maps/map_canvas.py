@@ -11,7 +11,7 @@ from typing import Any
 import numpy as np
 import geopandas as gpd
 from pyproj.exceptions import ProjError
-from PySide6.QtCore import QPointF, QRectF, Qt, Signal, QTimer
+from PySide6.QtCore import QSize, QPointF, QRectF, Qt, Signal, QTimer
 from PySide6.QtGui import (
     QBrush,
     QColor,
@@ -29,6 +29,8 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import (
     QFrame,
+    QScrollArea,
+    QSizePolicy,
     QHBoxLayout,
     QGraphicsEllipseItem,
     QGraphicsItem,
@@ -122,6 +124,7 @@ class MapCanvas(QGraphicsView):
 
         self._current_zoom = 1.0
         self._initial_fit_done = False
+        self._pending_extent = None
         self._interaction_mode = "navigation"
 
         # Охват административной границы РМЭ (базовый охват для fit_to_view)
@@ -194,7 +197,7 @@ class MapCanvas(QGraphicsView):
         self._online_tile_manager.tiles_updated.connect(self._on_online_tiles_updated)
         self._online_tile_manager.loading_progress.connect(self.online_tiles_progress.emit)
         self._online_tile_manager.auth_error.connect(self.online_tiles_auth_error.emit)
-        self._attribution_overlay = AttributionOverlayWidget(self.viewport())
+        self._attribution_overlay = AttributionOverlayWidget(self)
         self._online_tile_debounce_timer = QTimer(self)
         self._online_tile_debounce_timer.setSingleShot(True)
         self._online_tile_debounce_timer.setInterval(50)
@@ -1018,81 +1021,73 @@ class MapCanvas(QGraphicsView):
 
     def _create_controls(self) -> None:
         """Создание элементов управления поверх холста."""
-        self.btn_fit = QPushButton("⛶ Показать всю карту", self)
+        self.zoom_controls = QFrame(self)
+        self.zoom_controls.setObjectName("zoomControls")
+        zoom_layout = QVBoxLayout(self.zoom_controls)
+        zoom_layout.setContentsMargins(3, 3, 3, 3)
+        zoom_layout.setSpacing(1)
+        self.btn_zoom_in = QPushButton("+")
+        self.btn_zoom_out = QPushButton("−")
+        self.btn_fit = QPushButton()
         self.btn_fit.setObjectName("btnFitMap")
-        self.btn_fit.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_fit.setStyleSheet(
-            """
-            QPushButton#btnFitMap {
-                background-color: #FFFFFF;
-                border: 1px solid #D9DDE3;
-                border-radius: 4px;
-                padding: 5px 10px;
-                font-size: 12px;
-                font-weight: 500;
-                color: #202124;
-            }
-            QPushButton#btnFitMap:hover {
-                background-color: #F1F5F9;
-                border-color: #94A3B8;
-            }
-            QPushButton#btnFitMap:pressed {
-                background-color: #E2E8F0;
-            }
-            """
-        )
+        for button in (self.btn_zoom_in, self.btn_zoom_out, self.btn_fit):
+            button.setFixedSize(32, 32)
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            zoom_layout.addWidget(button)
+        self.btn_zoom_in.clicked.connect(lambda: self._zoom_centered(self.ZOOM_IN_FACTOR))
+        self.btn_zoom_out.clicked.connect(lambda: self._zoom_centered(self.ZOOM_OUT_FACTOR))
         self.btn_fit.clicked.connect(self.fit_to_view)
 
-        # Оверлей пустого состояния холста
-        self.empty_overlay = QWidget(self.viewport())
+        self.empty_overlay = QFrame(self.viewport())
         self.empty_overlay.setObjectName("mapCanvasEmptyOverlay")
-        self.empty_overlay.setStyleSheet("QWidget#mapCanvasEmptyOverlay { background-color: transparent; }")
-
-        overlay_layout = QVBoxLayout(self.empty_overlay)
-        overlay_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        overlay_layout.setContentsMargins(20, 20, 20, 20)
-
-        card = QFrame(self.empty_overlay)
+        overlay_layout = QHBoxLayout(self.empty_overlay)
+        overlay_layout.setContentsMargins(0, 0, 0, 0)
+        overlay_layout.setSpacing(0)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setObjectName("startScroll")
+        paper = QFrame()
+        paper.setObjectName("startPaper")
+        scroll.setWidget(paper)
+        overlay_layout.addWidget(scroll, 48)
+        from rme_mapper.ui.terrain_art import TerrainArt
+        self.terrain = TerrainArt()
+        overlay_layout.addWidget(self.terrain, 52)
+        content = QVBoxLayout(paper)
+        content.setContentsMargins(24, 24, 24, 24)
+        card = QFrame()
         card.setObjectName("emptyStateCard")
-        card.setMaximumWidth(520)
+        card.setMaximumWidth(375)
+        content.addStretch()
+        row = QHBoxLayout()
+        row.addStretch()
+        row.addWidget(card, 100)
+        row.addStretch()
+        content.addLayout(row)
+        content.addStretch()
         card_layout = QVBoxLayout(card)
-        card_layout.setContentsMargins(28, 24, 28, 24)
-        card_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        card_layout.setContentsMargins(0, 0, 0, 0)
         card_layout.setSpacing(10)
 
         self.empty_title_lbl = QLabel("GeoPoint Mapper", card)
         self.empty_title_lbl.setObjectName("emptyTitleLabel")
-        self.empty_title_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
         card_layout.addWidget(self.empty_title_lbl)
-
-        self.empty_status_lbl = QLabel("Карта не загружена", card)
-        self.empty_status_lbl.setObjectName("emptyStatusLabel")
-        self.empty_status_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        card_layout.addWidget(self.empty_status_lbl)
-
-        self.empty_hint_lbl = QLabel("Откройте географически привязанную карту,\nчтобы начать работу.", card)
-        self.empty_hint_lbl.setObjectName("emptyHintLabel")
-        self.empty_hint_lbl.setWordWrap(True)
-        self.empty_hint_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        card_layout.addWidget(self.empty_hint_lbl)
-
-        buttons_row = QHBoxLayout()
-        buttons_row.setSpacing(8)
-        buttons_row.setAlignment(Qt.AlignmentFlag.AlignCenter)
-
-        self.btn_open_map = QPushButton("📂  Открыть карту...", card)
+        card_layout.addSpacing(15)
+        self.empty_status_lbl = QLabel(card)
+        self.empty_status_lbl.hide()
+        self.btn_open_map = QPushButton(card)
         self.btn_open_map.setObjectName("btnOpenMapCanvas")
-        self.btn_open_map.setCursor(Qt.CursorShape.PointingHandCursor)
-        buttons_row.addWidget(self.btn_open_map)
-
-        self.btn_open_project = QPushButton("📁  Открыть проект...", card)
+        self.btn_online = QPushButton(card)
+        self.btn_online.setObjectName("btnOnline")
+        self.btn_open_project = QPushButton(card)
         self.btn_open_project.setObjectName("btnOpenProjectEmpty")
-        self.btn_open_project.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_open_project.clicked.connect(self.open_project_requested.emit)
-        buttons_row.addWidget(self.btn_open_project)
-
-        card_layout.addLayout(buttons_row)
-
+        for button in (self.btn_open_map, self.btn_online, self.btn_open_project):
+            button.setIconSize(QSize(22, 22))
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            card_layout.addWidget(button)
+        self.refresh_control_icons("#08766f")
         self.empty_dnd_lbl = QLabel("", card)
         self.empty_dnd_lbl.setObjectName("emptyHintLabel")
         self.empty_dnd_lbl.setWordWrap(True)
@@ -1113,9 +1108,15 @@ class MapCanvas(QGraphicsView):
         self.recent_files_box.setVisible(False)
         card_layout.addWidget(self.recent_files_box)
 
-        overlay_layout.addWidget(card, alignment=Qt.AlignmentFlag.AlignCenter)
         self.retranslate_ui()
         self.show_empty_state()
+
+    def refresh_control_icons(self, accent: str):
+        from rme_mapper.ui.icon_factory import render_toolbar_icon
+        self.btn_open_map.setIcon(render_toolbar_icon("open_map", "#ffffff", size=22))
+        self.btn_open_project.setIcon(render_toolbar_icon("open_project", accent, size=22))
+        self.btn_online.setIcon(render_toolbar_icon("globe", accent, size=22))
+        self.btn_fit.setIcon(render_toolbar_icon("fit_map", accent))
 
     def set_recent_files(self, entries: list[dict[str, str]]) -> None:
         """Обновить список недавних файлов на экране пустого состояния."""
@@ -1132,12 +1133,15 @@ class MapCanvas(QGraphicsView):
             self.recent_files_box.setVisible(False)
             return
 
+        from rme_mapper.ui.icon_factory import render_toolbar_icon
         for entry in valid_entries:
             kind = str(entry.get("kind") or "project")
             path_str = str(entry.get("path") or "")
             label = str(entry.get("label") or Path(path_str).name)
-            prefix = "📁" if kind == "project" else "🗺"
-            btn = QPushButton(f"{prefix}  {label}", self.recent_files_box)
+            btn = QPushButton(self.recent_files_box)
+            btn.setIcon(render_toolbar_icon("open_project" if kind == "project" else "open_map", "#659592"))
+            btn.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+            btn.setText(btn.fontMetrics().elidedText(label, Qt.TextElideMode.ElideMiddle, 282).replace("&", "&&"))
             btn.setObjectName("recentFileLink")
             btn.setCursor(Qt.CursorShape.PointingHandCursor)
             btn.setToolTip(path_str)
@@ -1148,17 +1152,17 @@ class MapCanvas(QGraphicsView):
 
     def retranslate_ui(self) -> None:
         """Обновление локализованных текстов элементов холста."""
-        from rme_mapper.i18n import tr
 
         if hasattr(self, "btn_fit"):
-            self.btn_fit.setText("⛶ " + tr("action.fit_map"))
-            self.btn_fit.setToolTip(tr("action.fit_map"))
+            for button, key in ((self.btn_fit, "action.fit_map"), (self.btn_zoom_in, "zoom.in"),
+                                (self.btn_zoom_out, "zoom.out")):
+                button.setToolTip(tr(key))
+                button.setAccessibleName(tr(key))
         if hasattr(self, "empty_title_lbl"):
             self.empty_title_lbl.setText(tr("startup.title"))
-        if hasattr(self, "empty_status_lbl"):
-            self.empty_status_lbl.setText(tr("startup.no_map"))
-        if hasattr(self, "empty_hint_lbl"):
-            self.empty_hint_lbl.setText(tr("startup.instruction"))
+        self.empty_status_lbl.setText(tr("startup.no_map"))
+        self.empty_overlay.setAccessibleDescription(self.empty_status_lbl.text())
+        self.btn_online.setText(tr("menu.online_map"))
         if hasattr(self, "btn_open_map"):
             self.btn_open_map.setText(tr("startup.open_map_btn"))
         if hasattr(self, "btn_open_project"):
@@ -1175,21 +1179,21 @@ class MapCanvas(QGraphicsView):
 
     def show_empty_state(self) -> None:
         """Показ экрана пустого состояния холста."""
-        if hasattr(self, "empty_overlay"):
+        if hasattr(self, "empty_overlay") and self.empty_overlay.parent() is self.viewport():
             self.empty_overlay.setVisible(True)
             self.empty_overlay.raise_()
         if hasattr(self, "btn_fit"):
-            self.btn_fit.setVisible(False)
+            self.zoom_controls.setVisible(False)
         if hasattr(self, "_scale_overlay"):
             self._scale_overlay.set_map_loaded(False)
         self._clear_coordinate_grid()
 
     def hide_empty_state(self) -> None:
         """Скрытие экрана пустого состояния холста при наличии загруженных данных."""
-        if hasattr(self, "empty_overlay"):
+        if hasattr(self, "empty_overlay") and self.empty_overlay.parent() is self.viewport():
             self.empty_overlay.setVisible(False)
         if hasattr(self, "btn_fit"):
-            self.btn_fit.setVisible(True)
+            self.zoom_controls.setVisible(True)
         if hasattr(self, "_scale_overlay"):
             self._scale_overlay.set_map_loaded(True)
             self.update_scale_indicator()
@@ -1225,6 +1229,7 @@ class MapCanvas(QGraphicsView):
 
         self._boundary_bounds = None
         self._initial_fit_done = False
+        self._pending_extent = None
         self._scene.setSceneRect(QRectF())
 
     def clear_map(self) -> None:
@@ -2272,10 +2277,15 @@ class MapCanvas(QGraphicsView):
         """Масштабирование холста для отображения прямоугольного экстента."""
         if not rect.isValid() or rect.isEmpty():
             return
-        pad_x = max(rect.width() * margin_ratio, 20.0)
-        pad_y = max(rect.height() * margin_ratio, 20.0)
+        if not self.isVisible():
+            self._pending_extent = (rect, margin_ratio)
+        pad_x = rect.width() * margin_ratio
+        pad_y = rect.height() * margin_ratio
         padded = rect.adjusted(-pad_x, -pad_y, pad_x, pad_y)
         self.fitInView(padded, Qt.AspectRatioMode.KeepAspectRatio)
+        self._current_zoom = 1.0
+        self._initial_fit_done = True
+        self._on_scroll_changed()
 
     def zoom_to_points(self, points: list[tuple[float, float]]) -> None:
         """Приближение и центрирование к списку координат (map_x, map_y)."""
@@ -2450,7 +2460,6 @@ class MapCanvas(QGraphicsView):
         self.resetTransform()
 
         safe_message = html.escape(str(message))
-        from rme_mapper.i18n import tr
 
         text_item = QGraphicsTextItem()
         text_item.setHtml(
@@ -2474,6 +2483,17 @@ class MapCanvas(QGraphicsView):
             return
 
         factor = self.ZOOM_IN_FACTOR if delta > 0 else self.ZOOM_OUT_FACTOR
+        event.setAccepted(self._apply_zoom(factor))
+
+    def _zoom_centered(self, factor: float):
+        anchor = self.transformationAnchor()
+        try:
+            self.setTransformationAnchor(QGraphicsView.ViewportAnchor.AnchorViewCenter)
+            self._apply_zoom(factor)
+        finally:
+            self.setTransformationAnchor(anchor)
+
+    def _apply_zoom(self, factor: float) -> bool:
         new_zoom = self._current_zoom * factor
 
         if self.MIN_ZOOM <= new_zoom <= self.MAX_ZOOM:
@@ -2488,34 +2508,30 @@ class MapCanvas(QGraphicsView):
                 self._raster_debounce_timer.start()
             if self.is_online_map_active():
                 self._online_tile_debounce_timer.start()
-            event.accept()
-        else:
-            event.ignore()
+            return True
+        return False
 
     def showEvent(self, event: QShowEvent) -> None:
         super().showEvent(event)
-        if not self._initial_fit_done and (self._boundary_bounds or self._layer_items):
+        if self._pending_extent is not None:
+            extent = self._pending_extent
+            self._pending_extent = None
+            self.zoom_to_extent(*extent)
+        elif not self._initial_fit_done and (self._boundary_bounds or self._layer_items):
             self.fit_to_view()
 
     def resizeEvent(self, event: QResizeEvent) -> None:
         super().resizeEvent(event)
 
-        btn_margin = 12
-        btn_width = self.btn_fit.sizeHint().width()
-        btn_height = self.btn_fit.sizeHint().height()
-        self.btn_fit.setGeometry(
-            self.width() - btn_width - btn_margin,
-            btn_margin,
-            btn_width,
-            btn_height,
-        )
+        self.zoom_controls.adjustSize()
+        self.zoom_controls.move(self.viewport().width() - self.zoom_controls.width() - 12, 12)
 
         if hasattr(self, "_scale_overlay"):
             self._scale_overlay.move(12, 12)
         self._update_attribution_position()
         if hasattr(self,"_measurement_toolbar"):
             self._measurement_toolbar.adjustSize()
-            self._measurement_toolbar.move(max(12,self.viewport().width()-self._measurement_toolbar.width()-12),56)
+            self._measurement_toolbar.move(max(12,self.viewport().width()-self._measurement_toolbar.width()-60),12)
         self.update_scale_indicator()
         if self._show_coordinate_grid:
             if self._grid_item_group is None:
@@ -2526,7 +2542,7 @@ class MapCanvas(QGraphicsView):
         if self.is_online_map_active():
             self._online_tile_debounce_timer.start()
 
-        if hasattr(self, "empty_overlay"):
+        if hasattr(self, "empty_overlay") and self.empty_overlay.parent() is self.viewport():
             self.empty_overlay.setGeometry(0, 0, self.viewport().width(), self.viewport().height())
 
         if not self._initial_fit_done and (self._boundary_bounds or self._layer_items):

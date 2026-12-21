@@ -235,6 +235,21 @@ class Win32FramelessHelper:
         return None
 
 
+class ElidedTitle(QLabel):
+    """Keep the original title available to accessibility tools and tooltips."""
+
+    def paintEvent(self, event):
+        bounds = self.contentsRect()
+        text = self.fontMetrics().elidedText(self.text(), Qt.TextElideMode.ElideMiddle, bounds.width())
+        if text == self.text():
+            super().paintEvent(event)
+            return
+        painter = QPainter(self)
+        painter.setPen(self.palette().color(QPalette.ColorRole.WindowText))
+        painter.drawText(bounds, self.alignment(), text)
+        painter.end()
+
+
 class CustomTitleBar(QWidget):
     """Единая верхняя панель с иконкой, меню, заголовком проекта и кнопками окна."""
 
@@ -269,7 +284,7 @@ class CustomTitleBar(QWidget):
 
         layout.addStretch(1)
 
-        self.title_label = QLabel(self)
+        self.title_label = ElidedTitle(self)
         self.title_label.setObjectName("titleBarTitleLabel")
         self.title_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.title_label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
@@ -334,6 +349,7 @@ class CustomTitleBar(QWidget):
 
     def set_title(self, title: str) -> None:
         self.title_label.setText(title)
+        self.title_label.setToolTip(title)
 
     def set_maximized(self, maximized: bool) -> None:
         self._is_maximized = bool(maximized)

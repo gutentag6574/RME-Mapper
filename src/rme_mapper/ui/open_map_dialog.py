@@ -297,20 +297,6 @@ class OpenMapDialog(QDialog):
         self.btn_open.setObjectName("btnOpenMapConfirm")
         self.btn_open.setDefault(True)
         self.btn_open.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_open.setStyleSheet(
-            """
-            QPushButton#btnOpenMapConfirm {
-                background-color: #2563EB;
-                color: #FFFFFF;
-                font-weight: bold;
-                padding: 6px 18px;
-                border-radius: 4px;
-            }
-            QPushButton#btnOpenMapConfirm:hover {
-                background-color: #1D4ED8;
-            }
-            """
-        )
         self.btn_open.clicked.connect(self._on_accept_clicked)
         btn_box.addWidget(self.btn_open)
 

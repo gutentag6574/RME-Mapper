@@ -16,12 +16,28 @@ def render_toolbar_icon(kind: str, color_hex: str, accent_hex: str = "#2563EB", 
 
     p = QPainter(px)
     p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+    p.scale(size / 18, size / 18)
     fg = QColor(color_hex)
     accent = QColor(accent_hex)
     pen = QPen(fg, 1.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
     p.setPen(pen)
 
-    if kind == "open_map":
+    if kind == "globe":
+        p.drawEllipse(QPointF(9, 9), 7, 7)
+        p.drawEllipse(QPointF(9, 9), 3, 7)
+        p.drawLine(2, 9, 16, 9)
+    elif kind == "layers":
+        p.drawPolygon([QPointF(2, 6), QPointF(9, 2), QPointF(16, 6), QPointF(9, 10)])
+        for y in (9, 12):
+            p.drawPolyline([QPointF(2, y), QPointF(9, y+4), QPointF(16, y)])
+    elif kind == "clear":
+        p.drawLine(3, 5, 15, 5)
+        p.drawLine(7, 2, 11, 2)
+        p.drawPolyline([QPointF(5, 5), QPointF(6, 15), QPointF(12, 15), QPointF(13, 5)])
+    elif kind == "search":
+        p.drawEllipse(QPointF(7.5, 7.5), 5, 5)
+        p.drawLine(11, 11, 16, 16)
+    elif kind == "open_map":
         # Сложенная карта
         p.drawPolygon([
             QPointF(2.5, 4.5), QPointF(7.0, 2.8), QPointF(11.0, 4.5), QPointF(15.5, 2.8),

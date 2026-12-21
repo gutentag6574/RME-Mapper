@@ -92,7 +92,8 @@ class ModernGeoTiffBackend(RasterDataBackend):
         # Проверка валидности геопривязки
         # Растр считается негеопривязанным, если нет CRS или трансформация вырождена
         det = t.a * t.e - t.b * t.d
-        is_valid_georef = (crs_str is not None) and (abs(det) > 1e-12)
+        # A valid high-resolution raster in degrees can have a tiny determinant.
+        is_valid_georef = crs_str is not None and math.isfinite(det) and det != 0
 
         # Анализ каналов и alpha
         has_alpha = False

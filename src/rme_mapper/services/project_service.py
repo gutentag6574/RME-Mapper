@@ -180,6 +180,21 @@ class ProjectService:
 
         # Подготовка читаемого JSON в кодировке UTF-8
         data_dict = project.to_dict()
+        # A project may have been built before its destination was known.
+        # Rebase files inside that destination so the folder can be moved.
+        folder = target.resolve().parent
+        map_data = data_dict.get("map") or {}
+        references = [(map_data, "relative_path")]
+        references.extend((item, "path") for item in map_data.get("raster_overlays", []))
+        for entry, key in references:
+            if not entry.get(key):
+                continue
+            source = Path(entry[key])
+            if not source.is_absolute() and (folder / source).is_file():
+                continue
+            candidate = (get_project_root() / source).resolve()
+            if candidate.is_relative_to(folder) and candidate.is_file():
+                entry[key] = candidate.relative_to(folder).as_posix()
         json_content = json.dumps(data_dict, ensure_ascii=False, indent=2)
 
         tmp_path = target.with_name(f"{target.name}.tmp_{uuid4().hex[:8]}")

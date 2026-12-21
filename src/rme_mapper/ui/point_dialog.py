@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
     QSlider,
     QSpinBox,
     QStackedWidget,
+    QScrollArea,
     QTabWidget,
     QTextEdit,
     QVBoxLayout,
@@ -250,7 +251,7 @@ class PointDialog(QDialog):
         self._initial_group_id = current_group_id if current_group_id is not None else group_id
 
         self.setModal(True)
-        self.resize(520, 580)
+        self.resize(625, 530)
 
         self._setup_ui(default_name)
         if self._point is None:
@@ -765,7 +766,10 @@ class PointDialog(QDialog):
 
         self.zone_container.setEnabled(False)
         self.zone_chk.toggled.connect(self.zone_container.setEnabled)
-        self.tab_widget.addTab(self.tab_style, "Оформление")
+        style_scroll = QScrollArea()
+        style_scroll.setWidgetResizable(True)
+        style_scroll.setWidget(self.tab_style)
+        self.tab_widget.addTab(style_scroll, "Оформление")
 
         layout.addWidget(self.tab_widget)
 

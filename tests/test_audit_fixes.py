@@ -139,7 +139,8 @@ def test_settings_apply_and_new_point_defaults(window):
     from rme_mapper.ui.point_dialog import PointDialog
     dialog=SettingsDialog(window._settings_service,window)
     dialog.cache.setValue(80)
-    dialog.size.setValue(19)
+    assert dialog.size().width() > 0
+    dialog.marker_size.setValue(19)
     dialog.color.setText('#123456')
     dialog.recovery.setChecked(False)
     dialog.accept()

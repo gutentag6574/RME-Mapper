@@ -24,7 +24,6 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
-    QComboBox,
     QDialog,
     QFileDialog,
     QFrame,
@@ -183,6 +182,10 @@ class GeoreferenceImageView(QGraphicsView):
         if self._pixmap_item is not None:
             self.fitInView(self._pixmap_item, Qt.AspectRatioMode.KeepAspectRatio)
 
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self.fit_to_view()
+
     def set_adding_point_mode(self, enabled: bool) -> None:
         """Включение/выключение режима клика для добавления точки."""
         self._is_adding_point = enabled
@@ -268,13 +271,7 @@ class GeoreferenceDialog(QDialog):
     ) -> None:
         super().__init__(parent)
         self.image_path = GeoreferenceService.resolve_image_path(image_path)
-        binding = GeoreferenceService.read_world_file(image_path) if existing_points is None and existing_affine is None else None
-        if binding is None and existing_points is None and existing_affine is None and self.image_path.suffix.lower() in (".tif", ".tiff"):
-            from rme_mapper.backends import BackendFactory, get_raster_backend
-            if BackendFactory.supports_geotiff():
-                info = get_raster_backend().inspect_raster(self.image_path)
-                if info.get("is_valid_georef"):
-                    binding = {"affine": info["transform"], "crs": info["crs"]}
+        binding = GeoreferenceService.read_image_binding(image_path) if existing_points is None and existing_affine is None else None
         self._imported_affine = tuple(existing_affine) if existing_affine is not None else (binding["affine"] if binding else None)
         if binding and existing_crs is None:
             existing_crs = binding["crs"] or ""
@@ -355,29 +352,13 @@ class GeoreferenceDialog(QDialog):
 
         # 1. Выбор CRS
         crs_group = QFrame(right_widget)
-        crs_group.setStyleSheet("background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 6px; padding: 8px;")
         crs_layout = QVBoxLayout(crs_group)
         crs_layout.setSpacing(6)
 
-        crs_title_row = QHBoxLayout()
-        lbl_crs = QLabel(tr("dialog.georef.crs"), crs_group)
-        lbl_crs.setStyleSheet("font-weight: bold; color: #1E293B;")
-        crs_title_row.addWidget(lbl_crs)
-
-        self.crs_combo = QComboBox(crs_group)
-        self.crs_combo.addItem("WGS 84 (EPSG:4326)", "EPSG:4326")
-        self.crs_combo.addItem("Web Mercator (EPSG:3857)", "EPSG:3857")
-        self.crs_combo.addItem("WGS 84 / UTM zone 39N (EPSG:32639)", "EPSG:32639")
-        self.crs_combo.addItem(tr("dialog.georef.pulkovo_crs"), "EPSG:28407")
-        self.crs_combo.addItem(tr("dialog.georef.custom_crs"), "custom")
-        crs_index = self.crs_combo.findData(self._active_crs)
-        self.crs_combo.setCurrentIndex(crs_index if crs_index >= 0 else self.crs_combo.findData("custom"))
-        self.crs_combo.currentIndexChanged.connect(self._on_crs_combo_changed)
-        crs_title_row.addWidget(self.crs_combo, stretch=1)
-        crs_layout.addLayout(crs_title_row)
-
         crs_input_row = QHBoxLayout()
         self.crs_picker = CrsPicker(self._active_crs, crs_group)
+        self.crs_combo = self.crs_picker.favorites
+        self.crs_combo.currentIndexChanged.connect(self._on_crs_combo_changed)
         self.crs_edit = self.crs_picker.edit
         self.crs_edit.setPlaceholderText(tr("dialog.georef.crs_placeholder"))
         self.crs_edit.textChanged.connect(self._on_crs_text_changed)
@@ -388,6 +369,7 @@ class GeoreferenceDialog(QDialog):
         crs_layout.addLayout(crs_input_row)
         self.crs_help = QLabel(tr("dialog.georef.crs_help"), crs_group)
         self.crs_help.setWordWrap(True)
+        self.crs_help.setVisible(bool(self._imported_affine and not self._active_crs))
         crs_layout.addWidget(self.crs_help)
 
         self.georef_steps = QStackedWidget(right_widget)
@@ -408,9 +390,6 @@ class GeoreferenceDialog(QDialog):
 
         # 2. Таблица контрольных точек
         tbl_header_layout = QHBoxLayout()
-        lbl_tbl = QLabel(tr("dialog.georef.control_points"), right_widget)
-        lbl_tbl.setStyleSheet("font-weight: bold; color: #1E293B;")
-        tbl_header_layout.addWidget(lbl_tbl)
         tbl_header_layout.addStretch()
 
         self.btn_delete_pt = QPushButton(tr("dialog.georef.delete_point"), right_widget)
@@ -443,7 +422,6 @@ class GeoreferenceDialog(QDialog):
 
         # 3. Индикатор ошибки (RMSE) и статус
         status_box = QFrame(right_widget)
-        status_box.setStyleSheet("background: #F1F5F9; border-radius: 6px; padding: 10px;")
         status_layout = QVBoxLayout(status_box)
         status_layout.setSpacing(4)
 
@@ -451,7 +429,7 @@ class GeoreferenceDialog(QDialog):
         status_layout.addWidget(self.lbl_pts_count)
 
         self.lbl_rmse = QLabel(f"{tr('dialog.georef.rmse')} —", status_box)
-        self.lbl_rmse.setStyleSheet("font-size: 13px; font-weight: bold; color: #0F172A;")
+        self.lbl_rmse.setStyleSheet("font-weight: bold;")
         status_layout.addWidget(self.lbl_rmse)
 
         self.lbl_status_msg = QLabel("", status_box)
@@ -497,7 +475,7 @@ class GeoreferenceDialog(QDialog):
         bottom_bar.addWidget(self.btn_cancel)
 
         self.btn_apply = QPushButton(tr("dialog.georef.apply"), self)
-        self.btn_apply.setStyleSheet("background: #0284C7; color: white; font-weight: bold; padding: 6px 18px;")
+        self.btn_apply.setObjectName("primaryAccentBtn")
         self.btn_apply.clicked.connect(self._on_apply_clicked)
         self.btn_apply.setEnabled(False)
         bottom_bar.addWidget(self.btn_apply)
@@ -522,6 +500,7 @@ class GeoreferenceDialog(QDialog):
         self._update_step_ui()
 
     def _previous_step(self):
+        self.btn_add_pt.setChecked(False)
         index = self.georef_steps.currentIndex()
         self.georef_steps.setCurrentIndex(0 if index == 1 or (self._imported_affine and not self._control_points) else 1)
         self._update_step_ui()
@@ -529,16 +508,24 @@ class GeoreferenceDialog(QDialog):
     def _update_step_ui(self):
         index = self.georef_steps.currentIndex()
         self.step_title.setText(tr(("ux.georef_step_crs", "ux.georef_step_points", "ux.georef_step_review")[index]))
+        if index == 2 and self._imported_affine and not self._control_points:
+            self.step_title.setText(tr("ux.georef_review_short"))
         self.btn_back.setVisible(index > 0)
         self.btn_next.setVisible(index < 2)
         self.btn_apply.setVisible(index == 2)
         self.btn_export_wf.setVisible(index == 2)
+        self.btn_add_pt.setVisible(index == 1)
         self.btn_add_pt.setEnabled(index == 1)
+        self.btn_preview.setVisible(index == 2)
         if index == 2 and self._current_affine:
             extent = self.get_extent()
             self.review_text.setText(tr("ux.georef_review", name=self.image_path.name,
                 crs=self._active_crs, width=self._full_size[0], height=self._full_size[1],
                 rmse="—" if not self._control_points else f"{self._current_rmse:.3f} {tr('unit.m')}", **extent))
+
+    @property
+    def image_loaded(self) -> bool:
+        return min(self._full_size) > 0
 
     def _load_image(self) -> None:
         """Инспекция и загрузка изображения в компонент предварительного просмотра."""
@@ -583,7 +570,7 @@ class GeoreferenceDialog(QDialog):
 
     def _on_crs_combo_changed(self, index: int) -> None:
         val = self.crs_combo.currentData()
-        if val != "custom":
+        if val:
             self.crs_edit.setText(val)
 
     def _on_crs_text_changed(self, text: str) -> None:
@@ -591,6 +578,7 @@ class GeoreferenceDialog(QDialog):
         try:
             pyproj.CRS.from_user_input(clean)
             self._active_crs = clean
+            self.crs_help.hide()
             self.lbl_crs_status.setText("✓")
             self.lbl_crs_status.setStyleSheet("color: #16A34A; font-weight: bold;")
             self._update_crs_ui()
@@ -779,6 +767,7 @@ class GeoreferenceDialog(QDialog):
         except Exception:
             self._current_affine = None
             self.lbl_crs_status.setText("✗")
+            self.lbl_crs_status.setStyleSheet("color: #DC2626; font-weight: bold;")
             self.lbl_status_msg.setText(tr("dialog.georef.crs_required"))
             self.btn_apply.setEnabled(False)
             self.btn_export_wf.setEnabled(False)
@@ -896,11 +885,11 @@ class GeoreferenceDialog(QDialog):
     def keyPressEvent(self, event: Any) -> None:
         """Обработка клавиш: Esc отменяет режим добавления точки, Delete удаляет выбранную точку."""
         if event.key() == Qt.Key.Key_Escape:
-            if self._is_adding_point:
+            if self.btn_add_pt.isChecked():
                 self.btn_add_pt.setChecked(False)
                 event.accept()
                 return
-        elif event.key() == Qt.Key.Key_Delete:
+        elif event.key() == Qt.Key.Key_Delete and self.georef_steps.currentIndex() == 1:
             self._on_delete_selected_point()
             event.accept()
             return

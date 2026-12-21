@@ -117,7 +117,6 @@ hiddenimports = [
     "rasterio",
     "rasterio.sample",
     "rasterio._features",
-    "rasterio._shim",
     "affine",
     "certifi",
     "cryptography",

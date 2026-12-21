@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from PySide6.QtCore import QEvent, QRect, QSize, QStringListModel, QTimer, Qt
-from PySide6.QtGui import QAction, QActionGroup, QFont, QGuiApplication, QKeySequence
+from PySide6.QtGui import QAction, QActionGroup, QGuiApplication, QKeySequence
 from PySide6.QtWidgets import (
     QCheckBox,
     QDialog,
@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QSplitter,
     QStatusBar,
+    QToolButton,
     QStyle,
     QToolBar,
     QTabWidget,
@@ -61,7 +62,7 @@ from rme_mapper.ui.panels.properties_panel import (
     SYMBOL_DISPLAY_NAMES,
     get_symbol_display_name,
 )
-from rme_mapper.ui.custom_title_bar import CustomTitleBar, Win32FramelessHelper
+from rme_mapper.ui.custom_title_bar import CustomTitleBar, ElidedTitle, Win32FramelessHelper
 from rme_mapper.ui.icon_factory import render_toolbar_icon
 from rme_mapper.ui.theme_manager import get_theme_manager
 from rme_mapper.ui.update_controller import UpdateController, UpdateNotificationBanner
@@ -304,6 +305,7 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
         self.setup_workspace_actions()
         from rme_mapper.ui.raster_overlays import RasterOverlays
         self.raster_overlays_panel = RasterOverlays(self)
+        self.add_overlay_action.triggered.connect(self.raster_overlays_panel.add_image)
         self.navigation_tabs.addTab(self.raster_overlays_panel, tr("ux.rasters"))
         self.navigation_tabs.setCurrentIndex(min(2, max(0, self._read_navigation_tab())))
 
@@ -464,6 +466,8 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
         self.select_online_basemap_action = QAction(self)
         self.select_online_basemap_action.triggered.connect(self.open_online_basemap_dialog)
         self.online_map_menu.addAction(self.select_online_basemap_action)
+        self.add_overlay_action = QAction(self)
+        self.map_menu.addAction(self.add_overlay_action)
 
         self.map_menu.addSeparator()
 
@@ -718,7 +722,7 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
         self.main_toolbar = self.addToolBar("MainToolBar")
         self.main_toolbar.setObjectName("mainToolBar")
         self.main_toolbar.setMovable(False)
-        self.main_toolbar.setIconSize(QSize(18, 18))
+        self.main_toolbar.setIconSize(QSize(20, 20))
         self.main_toolbar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
 
         # Системные иконки для действий панели инструментов
@@ -739,6 +743,10 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
 
         # Добавление существующих действий в тулбар (без создания дубликатов)
         self.main_toolbar.addAction(self.open_map_action)
+        self.online_menu_action = self.online_map_menu.menuAction()
+        self.main_toolbar.addAction(self.online_menu_action)
+        online = self.main_toolbar.widgetForAction(self.online_menu_action)
+        online.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.main_toolbar.addAction(self.open_action)
         self.main_toolbar.addAction(self.save_action)
         self.main_toolbar.addSeparator()
@@ -746,12 +754,12 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
         self.main_toolbar.addAction(self.redo_action)
         self.main_toolbar.addSeparator()
         self.main_toolbar.addAction(self.add_pt_action)
+        self.main_toolbar.widgetForAction(self.add_pt_action).setObjectName("pointTool")
         self.main_toolbar.addAction(self.fit_map_action)
         self.main_toolbar.addSeparator()
-        self.main_toolbar.addAction(self.measure_distance_action)
-        self.main_toolbar.addAction(self.measure_area_action)
+        self.main_toolbar.addAction(self.add_overlay_action)
         self.main_toolbar.addAction(self.export_map_image_action)
-        for action in (self.undo_action, self.redo_action, self.fit_map_action, self.measure_distance_action, self.measure_area_action):
+        for action in (self.undo_action, self.redo_action, self.fit_map_action):
             button = self.main_toolbar.widgetForAction(action)
             if button:
                 button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
@@ -771,8 +779,12 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
         left_layout.setSpacing(10)
 
         self.navigation_tabs = QTabWidget(self.left_panel)
+        self.navigation_tabs.setObjectName("navigator")
+        self.navigation_tabs.tabBar().setDrawBase(False)
         self.layers_panel = LayersPanel(self.navigation_tabs)
         self.groups_panel = GroupsPanel(self.navigation_tabs)
+        self.layers_panel.title_label.hide()
+        self.groups_panel.title_label.hide()
         self.navigation_tabs.addTab(self.layers_panel, tr("ux.layers"))
         self.navigation_tabs.addTab(self.groups_panel, tr("ux.groups"))
         left_layout.addWidget(self.navigation_tabs, stretch=1)
@@ -787,33 +799,18 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
         center_layout.setContentsMargins(8, 8, 8, 8)
         center_layout.setSpacing(4)
 
-        # Шапка над картой: Название карты + CRS справа
-        map_header_layout = QHBoxLayout()
-        map_header_layout.setContentsMargins(0, 0, 0, 0)
-        map_header_layout.setSpacing(8)
-
-        self.map_title_label = QLabel(self.center_panel)
-        header_font = QFont()
-        header_font.setBold(True)
-        header_font.setPointSize(12)
-        self.map_title_label.setFont(header_font)
-        map_header_layout.addWidget(self.map_title_label)
-        map_header_layout.addStretch()
-
-        self.map_crs_label = QLabel(self.center_panel)
-        crs_font = QFont()
-        crs_font.setPointSize(10)
-        self.map_crs_label.setFont(crs_font)
-        self.map_crs_label.setStyleSheet("color: #6B7280;")
-        map_header_layout.addWidget(self.map_crs_label)
-
-        center_layout.addLayout(map_header_layout)
+        self.map_title_label = ElidedTitle(self.center_panel)
+        self.map_title_label.setObjectName("mapTitle")
+        self.map_title_label.setTextFormat(Qt.TextFormat.PlainText)
+        self.map_title_label.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+        self.map_title_label.setMinimumWidth(60)
 
         self.map_canvas = MapCanvas(self.center_panel)
         self.map_placeholder = self.map_canvas
         self.btn_open_map = self.map_canvas.btn_open_map
         self.btn_open_map_center = self.map_canvas.btn_open_map
         self.map_canvas.btn_open_map.clicked.connect(lambda: self.open_map())
+        self.map_canvas.btn_online.setMenu(self.online_map_menu)
         self.map_canvas.open_project_requested.connect(lambda: self.open_project())
         self.map_canvas.recent_file_requested.connect(self._on_empty_recent_clicked)
         center_layout.addWidget(self.map_canvas, stretch=1)
@@ -843,7 +840,13 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
         if self.center_panel.layout() is not None:
             self.center_panel.layout().insertWidget(0, self.update_banner)
 
+        # Keep the splitters laid out while the welcome page covers them.
+        # This preserves panel sizes and the map viewport during startup.
         self.setCentralWidget(self.workspace_splitter)
+        self.map_canvas.empty_overlay.setParent(self)
+        self.workspace_splitter.installEventFilter(self)
+        self.center_panel.installEventFilter(self)
+        self._on_start_page = False
 
         # Ссылки обратной совместимости с существующими тестами
         self._setup_compat_references()
@@ -930,12 +933,15 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
         if hasattr(self, "raster_overlays_panel"):
             self.raster_overlays_panel.restore()
         self.point_controller.reproject_all_points(crs)
-        if hasattr(self, "map_crs_label"):
-            self.map_crs_label.setText(crs)
+        online = self.map_canvas.is_online_map_active()
+        if online and self.navigation_tabs.currentWidget() is self.layers_panel:
+            self.navigation_tabs.setCurrentWidget(self.raster_overlays_panel)
+        self.navigation_tabs.setTabVisible(0, not online)
         if hasattr(self, "status_crs_label"):
             self.status_crs_label.setText(f"CRS: {crs}")
             self.status_crs_label.setVisible(True)
         self._update_map_dependent_actions(True)
+        self._update_active_mode_indicator()
         if hasattr(self, "points_panel"):
             self._on_points_count_changed(self.points_panel.total_count, self.points_panel.shown_count)
         if hasattr(self, "toggle_grid_action") and self.toggle_grid_action.isChecked():
@@ -946,16 +952,65 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
     def _on_map_title_changed(self, title: str) -> None:
         """Слушатель изменения заголовка карты."""
         self.map_title_label.setText(title)
-        if self.map_controller.active_crs and hasattr(self, "map_crs_label"):
-            self.map_crs_label.setText(self.map_controller.active_crs)
+        self.map_title_label.setToolTip(title)
 
         self._refresh_empty_state_recent_files()
         if hasattr(self, "_refresh_point_search_completer"):
             self._refresh_point_search_completer()
         self._update_active_mode_indicator()
 
+    def eventFilter(self, watched, event):
+        if event.type() in (QEvent.Type.Resize, QEvent.Type.Move, QEvent.Type.Show):
+            if watched is getattr(self, "workspace_splitter", None):
+                self.map_canvas.empty_overlay.setGeometry(watched.geometry())
+                self._fit_toolbar(watched.width())
+            elif watched is getattr(self, "center_panel", None):
+                self.map_title_label.setVisible(watched.width() >= 580)
+        return super().eventFilter(watched, event)
+
+    def _fit_toolbar(self, width: int) -> None:
+        # Keep the mode indicator and focus button reachable at larger font sizes.
+        # Estimate using the actual font so compact mode never depends on the
+        # previous layout (which would oscillate around the width threshold).
+        actions = (self.open_action, self.save_action, self.export_map_image_action,
+                   self.add_overlay_action, self.online_menu_action, self.add_pt_action, self.open_map_action)
+        metrics = self.main_toolbar.widgetForAction(self.open_action).fontMetrics()
+        labels = [metrics.horizontalAdvance(action.iconText()) + 8 for action in actions]
+        badge = getattr(self, "active_mode_label", None)
+        required = 580 + sum(labels) + (badge.sizeHint().width() if badge else 0)
+        for action, label_width in zip(actions, labels):
+            compact = required > width
+            button = self.main_toolbar.widgetForAction(action)
+            button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly if compact
+                                      else Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+            if compact:
+                required -= label_width
+
+    def _sync_start_page(self) -> None:
+        # Keep imported points and groups accessible even without a basemap.
+        show_start = not (
+            self.map_controller.active_profile is not None
+            or self.map_controller.map_path is not None
+            or self.map_canvas.is_online_map_active()
+            or self.points_panel.total_count
+            or self._group_service.list_groups()
+        )
+        if show_start == self._on_start_page:
+            return
+        self._on_start_page = show_start
+        self.workspace_splitter.setEnabled(not show_start)
+        welcome = self.map_canvas.empty_overlay
+        welcome.setVisible(show_start)
+        if show_start:
+            welcome.setGeometry(self.workspace_splitter.geometry())
+            welcome.raise_()
+            self.map_canvas.btn_open_map.setFocus()
+        self.main_toolbar.setVisible(not show_start and self.toggle_toolbar_action.isChecked())
+        self.statusBar().setVisible(not show_start and self.toggle_statusbar_action.isChecked())
+
     def _on_points_count_changed(self, total: int, shown: int) -> None:
         """Обновление счетчика точек в строке состояния."""
+        self._sync_start_page()
         unlocked = not getattr(self, "_license_locked", False)
         if hasattr(self, "export_objects_action"):
             self.export_objects_action.setEnabled(unlocked and total > 0)
@@ -977,11 +1032,17 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
                 self.status_points_label.setText(tr("status.points_filtered", shown=shown, total=total))
             else:
                 self.status_points_label.setText(tr("status.points_count", count=total))
-            self.status_points_label.setVisible(True)
+            self.status_points_label.setVisible(total > 0 and self.points_panel.isHidden())
 
     def _update_map_dependent_actions(self, enabled: bool) -> None:
         """Включение/выключение действий, зависящих от наличия активной карты."""
+        self._sync_start_page()
         enabled = bool(enabled) and not getattr(self, "_license_locked", False)
+        if hasattr(self, "navigation_bar"):
+            self.navigation_bar.setVisible(enabled)
+        if hasattr(self, "raster_overlays_panel"):
+            self.raster_overlays_panel.setEnabled(not self._license_locked)
+            self.add_overlay_action.setEnabled(enabled and self.map_controller.active_profile is not None)
         if hasattr(self,"measure_bar"):
             self.measure_bar.setVisible(enabled)
         if hasattr(self, "add_pt_action"):
@@ -1279,7 +1340,7 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
     def set_toolbar_visible(self, visible: bool) -> None:
         """Переключение видимости панели инструментов."""
         if hasattr(self, "main_toolbar"):
-            self.main_toolbar.setVisible(visible)
+            self.main_toolbar.setVisible(visible and not self._on_start_page)
         if hasattr(self, "toggle_toolbar_action"):
             self.toggle_toolbar_action.setChecked(visible)
         self._settings_service.set_toolbar_visible(visible)
@@ -1287,7 +1348,7 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
     def set_statusbar_visible(self, visible: bool) -> None:
         """Переключение видимости строки состояния."""
         if self.statusBar():
-            self.statusBar().setVisible(visible)
+            self.statusBar().setVisible(visible and not self._on_start_page)
         if hasattr(self, "toggle_statusbar_action"):
             self.toggle_statusbar_action.setChecked(visible)
         self._settings_service.set_statusbar_visible(visible)
@@ -1377,13 +1438,13 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
         if hasattr(self, "splitter"):
             self._settings_service.set_splitter_sizes(self.splitter.sizes())
         if hasattr(self, "left_panel"):
-            self._settings_service.set_left_panel_visible(self.left_panel.isVisible())
+            self._settings_service.set_left_panel_visible((not self.left_panel.isHidden()))
         if hasattr(self, "right_panel"):
             self._settings_service.set_right_panel_visible(self.toggle_properties_action.isChecked())
         if hasattr(self, "main_toolbar"):
-            self._settings_service.set_toolbar_visible(self.main_toolbar.isVisible())
+            self._settings_service.set_toolbar_visible(self.toggle_toolbar_action.isChecked())
         if self.statusBar():
-            self._settings_service.set_statusbar_visible(self.statusBar().isVisible())
+            self._settings_service.set_statusbar_visible(self.toggle_statusbar_action.isChecked())
 
     def switch_language(self, lang_code: str) -> None:
         """Переключение языка интерфейса и сохранение настройки."""
@@ -1453,6 +1514,7 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
 
         if hasattr(self, "online_map_menu"):
             self.online_map_menu.setTitle(tr("menu.online_map"))
+            self.add_overlay_action.setText(tr("ux.raster_add"))
         if hasattr(self, "online_standard_action"):
             self.online_standard_action.setText(tr("action.online_standard"))
         if hasattr(self, "online_satellite_action"):
@@ -1563,30 +1625,18 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
         self._apply_runtime_capabilities()
 
         # Обновление заголовка карты и строки состояния
-        if self.map_controller.active_profile:
-            map_name = self.map_controller.active_profile.name
+        profile = self.map_controller.active_profile
+        if profile or self.map_controller.map_path:
+            map_name = profile.name if profile else self.map_controller.map_path.stem
             self.map_title_label.setText(f"{tr('map.title_prefix')}: {map_name}")
+            self.map_title_label.setToolTip(self.map_title_label.text())
             crs = self.map_controller.active_crs or "OGC:CRS84"
-            if hasattr(self, "map_crs_label"):
-                self.map_crs_label.setText(crs)
-            if hasattr(self, "status_crs_label"):
-                self.status_crs_label.setText(f"CRS: {crs}")
-                self.status_crs_label.setVisible(True)
-            self._update_map_dependent_actions(True)
-        elif self.map_controller.map_path:
-            map_name = self.map_controller.map_path.stem
-            self.map_title_label.setText(f"{tr('map.title_prefix')}: {map_name}")
-            crs = self.map_controller.active_crs or "OGC:CRS84"
-            if hasattr(self, "map_crs_label"):
-                self.map_crs_label.setText(crs)
             if hasattr(self, "status_crs_label"):
                 self.status_crs_label.setText(f"CRS: {crs}")
                 self.status_crs_label.setVisible(True)
             self._update_map_dependent_actions(True)
         else:
             self.map_title_label.setText(tr("status.no_map"))
-            if hasattr(self, "map_crs_label"):
-                self.map_crs_label.setText("")
             if hasattr(self, "status_crs_label"):
                 self.status_crs_label.setVisible(False)
             if hasattr(self, "status_points_label"):
@@ -1717,8 +1767,7 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
         if hasattr(self, "status_points_label"):
             self.status_points_label.setText("")
             self.status_points_label.setVisible(False)
-        if hasattr(self, "map_crs_label"):
-            self.map_crs_label.setText("")
+        self.navigation_tabs.setTabVisible(0, True)
         self._update_map_dependent_actions(False)
         self._refresh_empty_state_recent_files()
         self._update_active_mode_indicator()
@@ -1825,6 +1874,17 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
             event.ignore()
             return
 
+        if len(local_paths) > 1 and self.map_canvas.is_online_map_active():
+            from rme_mapper.services.georeference_service import SUPPORTED_IMAGE_EXTENSIONS, WORLD_FILE_EXTENSIONS
+            images = [p for p in local_paths if p.suffix.lower() in SUPPORTED_IMAGE_EXTENSIONS]
+            if len(images) == 1 and all(
+                p == images[0] or (
+                    p.with_suffix("") == images[0].with_suffix("")
+                    and p.suffix.lower() in WORLD_FILE_EXTENSIONS | {".prj"}
+                ) for p in local_paths
+            ):
+                local_paths = images
+
         if len(local_paths) > 1:
             from PySide6.QtWidgets import QMessageBox
 
@@ -1839,7 +1899,10 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
 
         if ext in (".gpkg", ".tif", ".tiff", ".png", ".jpg", ".jpeg", ".pgw", ".pngw", ".jgw", ".jpgw", ".jpegw", ".tfw", ".tifw", ".tiffw", ".wld"):
             event.acceptProposedAction()
-            self.open_map(first_path)
+            if ext != ".gpkg" and self.map_canvas.is_online_map_active():
+                self.raster_overlays_panel.add_file(first_path)
+            else:
+                self.open_map(first_path)
         elif ext in (".gpmap", ".rmeproject"):
             event.acceptProposedAction()
             self.project_controller.open_project_workflow(first_path)
@@ -1979,6 +2042,8 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
                 "redo_action",
                 "measure_distance_action",
                 "measure_area_action",
+                "add_overlay_action",
+                "raster_overlays_panel",
             ):
                 obj = getattr(self, act_name, None)
                 if obj is not None:
@@ -2106,6 +2171,7 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
         from rme_mapper.services.runtime_capabilities import RuntimeCapabilities
 
         if not RuntimeCapabilities.supports_online_maps():
+            self.map_canvas.btn_online.hide()
             reason = (
                 tr("runtime.online_tls_unsupported_tooltip")
                 if not RuntimeCapabilities.supports_secure_tls()
@@ -2263,6 +2329,10 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
         else:
             target_path = Path(target_path)
 
+        if getattr(self, "map_canvas", None) and self.map_canvas.is_online_map_active():
+            self.raster_overlays_panel.add_file(target_path, review=True)
+            return
+
         from uuid import uuid4
         from rme_mapper.ui.georeference_dialog import GeoreferenceDialog
         from rme_mapper.models.map_profile import MapProfile
@@ -2273,7 +2343,7 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
             QMessageBox.critical(self, tr("dialog.georef.title"), str(exc))
             return
         target_path = dlg.image_path
-        if dlg.exec() == QDialog.DialogCode.Accepted:
+        if dlg.image_loaded and dlg.exec() == QDialog.DialogCode.Accepted:
             affine = dlg.get_affine_transform()
             cps = [p.to_dict() for p in dlg.get_control_points()]
             crs_val = dlg.get_crs()
@@ -2487,6 +2557,8 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
 
         mapping = (
             ("open_map_action", "open_map"),
+            ("online_menu_action", "globe"),
+            ("add_overlay_action", "layers"),
             ("open_action", "open_project"),
             ("save_action", "save"),
             ("undo_action", "undo"),
@@ -2502,12 +2574,19 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
         for attr, icon_kind in mapping:
             act = getattr(self, attr, None)
             if act is not None:
-                act.setIcon(render_toolbar_icon(icon_kind, fg, accent))
+                act.setIcon(render_toolbar_icon(icon_kind, fg, accent, size=20))
+        self.map_canvas.refresh_control_icons(accent)
+        if hasattr(self, "clear_measure_button"):
+            self.clear_measure_button.setIcon(render_toolbar_icon("clear", fg))
+            self.save_measurement_button.setIcon(render_toolbar_icon("save", fg))
+            self.navigate_icon.setIcon(render_toolbar_icon("search", accent))
 
     def _apply_compact_toolbar_labels(self) -> None:
         """Установить лаконичные подписи кнопок тулбара без изменения текста в меню."""
         mapping = (
             ("open_map_action", "toolbar.open_map"),
+            ("online_menu_action", "toolbar.online"),
+            ("add_overlay_action", "toolbar.overlay"),
             ("open_action", "toolbar.open_project"),
             ("save_action", "action.save"),
             ("add_pt_action", "toolbar.group_point"),
@@ -2542,6 +2621,7 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
             self.active_mode_label.setText(tr("toolbar.mode_measure_area"))
         else:
             self.active_mode_label.setText(tr("toolbar.mode_pan"))
+        self._fit_toolbar(self.width())
 
     def toggle_focus_map_mode(self, enabled: bool) -> None:
         """Временно скрыть боковые панели и таблицу точек (режим 'Фокус на карте')."""
@@ -2551,9 +2631,9 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
 
         if enabled:
             self._focus_saved_state = {
-                "left_visible": self.left_panel.isVisible(),
-                "right_visible": self.right_panel.isVisible(),
-                "points_visible": self.points_panel.isVisible(),
+                "left_visible": (not self.left_panel.isHidden()),
+                "right_visible": (not self.right_panel.isHidden()),
+                "points_visible": (not self.points_panel.isHidden()),
                 "splitter_sizes": self.splitter.sizes(),
                 "workspace_sizes": self.workspace_splitter.sizes(),
             }
@@ -2579,6 +2659,7 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
             self.focus_map_action.blockSignals(True)
             self.focus_map_action.setChecked(self._focus_map_active)
             self.focus_map_action.blockSignals(False)
+        self._on_points_count_changed(self.points_panel.total_count, self.points_panel.shown_count)
 
     def _refresh_empty_state_recent_files(self) -> None:
         """Обновить список недавних проектов и карт на пустом экране."""

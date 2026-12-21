@@ -62,7 +62,7 @@ class WorkspaceLayoutMixin(AuditFeaturesMixin):
                 return sizes
         except (ValueError, TypeError):
             pass
-        return [600, 230] if count == 2 else [500, 220, 200][:count]
+        return [640, 190] if count == 2 else [500, 220, 200][:count]
 
     def set_points_bottom(self, enabled):
         if not enabled:
@@ -73,6 +73,7 @@ class WorkspaceLayoutMixin(AuditFeaturesMixin):
         else:
             self.left_panel.layout().addWidget(self.points_panel, stretch=1)
         self.points_panel.show()
+        self.points_panel._set_expanded(self.points_panel.expand_button.isChecked())
         self._settings_service._set_bool("ui/points_bottom", enabled)
         self.bottom_points_action.setChecked(enabled)
         if enabled:
@@ -104,10 +105,13 @@ class WorkspaceLayoutMixin(AuditFeaturesMixin):
         # All dialogs are children of this application; their shared styling follows it.
         canvas = getattr(self, "map_canvas", None)
         # QGraphicsView can change scroll offsets as Qt repolishes widgets.
-        center = canvas.mapToScene(canvas.viewport().rect().center()) if canvas else None
+        center = canvas.mapToScene(canvas.viewport().rect().center()) if canvas and canvas.isVisible() else None
         view_transform = canvas.transform() if canvas else None
         tm = get_theme_manager()
         tm.apply_theme(QApplication.instance(), name)
+        if canvas:
+            from PySide6.QtGui import QColor
+            canvas.setBackgroundBrush(QColor(tm.get_palette(name).CANVAS_BG))
         if hasattr(self, "title_bar"):
             self.title_bar.update_theme(tm.is_dark_theme(name))
         if hasattr(self, "_refresh_toolbar_icons"):

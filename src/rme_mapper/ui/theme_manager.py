@@ -8,6 +8,7 @@ from __future__ import annotations
 
 
 import logging
+from pathlib import Path
 from typing import Any
 
 logger = logging.getLogger("rme_mapper.ui.theme")
@@ -15,37 +16,37 @@ logger = logging.getLogger("rme_mapper.ui.theme")
 
 # Цветовая палитра светлой темы
 class LightPalette:
-    BG_APP = "#F5F6F8"
+    BG_APP = "#F1F5F7"
     BG_PANEL = "#FFFFFF"
     BG_HOVER = "#F1F5F9"
     BG_ACTIVE = "#E2E8F0"
-    BORDER = "#D9DDE3"
+    BORDER = "#D7E1E5"
     BORDER_HOVER = "#94A3B8"
-    BORDER_FOCUS = "#2563EB"
-    TEXT_PRIMARY = "#202124"
-    TEXT_SECONDARY = "#6B7280"
-    TEXT_MUTED = "#9CA3AF"
+    BORDER_FOCUS = "#08786F"
+    TEXT_PRIMARY = "#162E3E"
+    TEXT_SECONDARY = "#516B7B"
+    TEXT_MUTED = "#657F8C"
     TEXT_DISABLED = "#A0AEC0"
-    ACCENT = "#2563EB"
-    ACCENT_HOVER = "#1D4ED8"
-    PRIMARY_BTN_BG = "#2563EB"
-    PRIMARY_BTN_HOVER = "#1D4ED8"
-    ACCENT_PRESSED = "#1E40AF"
-    ACCENT_LIGHT = "#EFF6FF"
+    ACCENT = "#08786F"
+    ACCENT_HOVER = "#07645E"
+    PRIMARY_BTN_BG = "#08786F"
+    PRIMARY_BTN_HOVER = "#07645E"
+    ACCENT_PRESSED = "#10534F"
+    ACCENT_LIGHT = "#E1F4F0"
     DANGER = "#DC2626"
     DANGER_HOVER = "#B91C1C"
     DANGER_LIGHT = "#FEF2F2"
-    SELECTION_BG = "#E0EDFF"
-    SELECTION_TEXT = "#1E3A8A"
-    SPLITTER_HANDLE = "#D9DDE3"
-    SPLITTER_HANDLE_HOVER = "#2563EB"
-    CANVAS_BG = "#F8FAFC"
+    SELECTION_BG = "#CBEDE6"
+    SELECTION_TEXT = "#114A47"
+    SPLITTER_HANDLE = "#D7E1E5"
+    SPLITTER_HANDLE_HOVER = "#08786F"
+    CANVAS_BG = "#EDF3F5"
     GRIDLINE = "#F1F5F9"
-    ACCENT_BORDER = "#BFDBFE"
-    ACCENT_HOVER_BG = "#DBEAFE"
+    ACCENT_BORDER = "#9CD4CA"
+    ACCENT_HOVER_BG = "#D2F0EA"
     SCROLLBAR_HANDLE = "#CBD5E1"
     SCROLLBAR_HOVER = "#94A3B8"
-    HEADER_HIGHLIGHT_BG = "#E1F0FF"
+    HEADER_HIGHLIGHT_BG = "#C9EDE5"
     SECTION_TITLE = "#475569"
     STATUS_OK = "#15803D"
     STATUS_ERR = "#DC2626"
@@ -53,347 +54,126 @@ class LightPalette:
 
 
 def get_light_stylesheet(palette=None) -> str:
-    """Генерация согласованного QSS для светлой темы оформления."""
+    """Application chrome and standard controls, using one palette per theme."""
     c = palette or LightPalette
+    icons = (Path(__file__).resolve().parents[1] / "resources").as_posix()
     return f"""
-    /* --- Основное окно и фоновые области --- */
-    QMainWindow {{
-        background-color: {c.BG_APP};
+    QWidget {{
+        color: {c.TEXT_PRIMARY}; font-family: "Segoe UI", Arial, sans-serif; font-size: 13px;
+        selection-background-color: {c.SELECTION_BG}; selection-color: {c.SELECTION_TEXT};
     }}
-    QWidget#leftPanel, QWidget#centerPanel, QWidget#propertiesPanel {{
-        background-color: {c.BG_PANEL};
+    QMainWindow, QDialog, QWizard, QScrollArea, QWidget#settingsPage,
+    QWidget#settingsScrollViewport {{ background: {c.BG_APP}; }}
+    QMenuBar, QWidget#customTitleBar {{ background: {c.BG_PANEL}; }}
+    QMenuBar::item {{ padding: 5px 8px; border-radius: 5px; background: transparent; }}
+    QMenuBar::item:selected, QMenuBar::item:pressed {{ background: {c.ACCENT_LIGHT}; color: {c.ACCENT}; }}
+    QLabel#titleBarTitleLabel {{ color: {c.TEXT_SECONDARY}; font-size: 12px; }}
+    QWidget#customTitleBar QPushButton {{
+        background: transparent; border: 0; border-radius: 0; padding: 0; min-height: 0;
     }}
-
-    /* --- Сплиттер (QSplitter) --- */
-    QSplitter::handle {{
-        background-color: {c.SPLITTER_HANDLE};
+    QWidget#customTitleBar QPushButton:hover {{ background: {c.BG_ACTIVE}; }}
+    QWidget#customTitleBar QPushButton#btnTitleClose:hover {{ background: #CF363E; }}
+    QMenu, QToolTip {{
+        background: {c.BG_PANEL}; color: {c.TEXT_PRIMARY}; border: 1px solid {c.BORDER}; padding: 5px;
     }}
-    QSplitter::handle:horizontal {{
-        width: 5px;
-    }}
-    QSplitter::handle:vertical {{
-        height: 5px;
-    }}
-    QSplitter::handle:hover {{
-        background-color: {c.SPLITTER_HANDLE_HOVER};
-    }}
-
-    /* --- Меню и полоса меню --- */
-    QMenuBar {{
-        background-color: {c.BG_PANEL};
-        color: {c.TEXT_PRIMARY};
-        border-bottom: 1px solid {c.BORDER};
-        padding: 2px 4px;
-    }}
-    QMenuBar::item {{
-        background: transparent;
-        padding: 4px 8px;
-        border-radius: 4px;
-    }}
-    QMenuBar::item:selected {{
-        background-color: {c.BG_HOVER};
-    }}
-    QWidget#customTitleBar {{
-        background-color: {c.BG_PANEL};
-        border-bottom: 1px solid {c.BORDER};
-    }}
-    QMenuBar#titleBarMenuBar {{
-        background: transparent;
-        color: {c.TEXT_PRIMARY};
-        border: none;
-        padding: 0px 2px;
-    }}
-    QMenuBar#titleBarMenuBar::item {{
-        background: transparent;
-        padding: 4px 8px;
-        margin: 2px 1px;
-        border-radius: 4px;
-    }}
-    QMenuBar#titleBarMenuBar::item:selected {{
-        background-color: {c.BG_HOVER};
-    }}
-    QMenuBar#titleBarMenuBar::item:pressed {{
-        background-color: {c.BG_ACTIVE};
-    }}
-    QLabel#titleBarTitleLabel {{
-        color: {c.TEXT_SECONDARY};
-        font-size: 12px;
-        font-weight: 500;
-        background: transparent;
-    }}
-    QPushButton#btnTitleMinimize, QPushButton#btnTitleMaximize {{
-        background: transparent;
-        border: none;
-        border-radius: 0px;
-        padding: 0px;
-    }}
-    QPushButton#btnTitleMinimize:hover, QPushButton#btnTitleMaximize:hover {{
-        background-color: {c.BG_HOVER};
-    }}
-    QPushButton#btnTitleMinimize:pressed, QPushButton#btnTitleMaximize:pressed {{
-        background-color: {c.BG_ACTIVE};
-    }}
-    QPushButton#btnTitleClose {{
-        background: transparent;
-        border: none;
-        border-radius: 0px;
-        padding: 0px;
-    }}
-    QPushButton#btnTitleClose:hover {{
-        background-color: #E81123;
-    }}
-    QPushButton#btnTitleClose:pressed {{
-        background-color: #B80E1C;
-    }}
-    QMenu {{
-        background-color: {c.BG_PANEL};
-        color: {c.TEXT_PRIMARY};
-        border: 1px solid {c.BORDER};
-        border-radius: 4px;
-        padding: 4px 0px;
-    }}
-    QMenu::item {{
-        padding: 6px 24px 6px 20px;
-    }}
-    QMenu::item:selected {{
-        background-color: {c.SELECTION_BG};
-        color: {c.SELECTION_TEXT};
-    }}
-    QMenu::separator {{
-        height: 1px;
-        background: {c.BORDER};
-        margin: 4px 8px;
-    }}
-
-    /* --- Панель инструментов (QToolBar) --- */
+    QMenu::item {{ padding: 7px 28px 7px 24px; border-radius: 5px; }}
+    QMenu::item:selected {{ background: {c.ACCENT_LIGHT}; color: {c.ACCENT}; }}
+    QMenu::item:disabled {{ color: {c.TEXT_DISABLED}; }}
+    QMenu::separator {{ background: {c.BORDER}; height: 1px; margin: 4px 8px; }}
     QToolBar {{
-        background-color: {c.BG_PANEL};
-        border-bottom: 1px solid {c.BORDER};
-        padding: 3px 6px;
-        spacing: 4px;
+        background: {c.BG_PANEL}; border: none; border-top: 1px solid {c.BG_ACTIVE};
+        border-bottom: 1px solid {c.BORDER}; padding: 6px 10px; spacing: 3px;
     }}
-    QToolBar QToolButton {{
-        background-color: transparent;
-        color: {c.TEXT_PRIMARY};
-        border: 1px solid transparent;
-        border-radius: 4px;
-        padding: 4px 8px;
-        font-size: 12px;
-        font-weight: 500;
+    QToolBar::separator {{ width: 1px; background: {c.BORDER}; margin: 6px; }}
+    QToolBar QToolButton, QWidget#measurementHUD QToolButton, QFrame#zoomControls QPushButton {{
+        background: transparent; border: 1px solid transparent; border-radius: 6px;
+        font-weight: 600; padding: 6px 9px; min-height: 20px;
     }}
-    QToolBar QToolButton:hover {{
-        background-color: {c.BG_HOVER};
-        border-color: {c.BORDER};
-    }}
-    QToolBar QToolButton:pressed {{
-        background-color: {c.BG_ACTIVE};
-    }}
-    QToolBar QToolButton:disabled {{
-        color: {c.TEXT_DISABLED};
-    }}
-    QToolBar::separator {{
-        width: 1px;
-        background-color: {c.BORDER};
-        margin: 4px 6px;
-    }}
-
-    /* --- Строка состояния (QStatusBar) --- */
-    QStatusBar {{
-        background-color: {c.BG_PANEL};
-        color: {c.TEXT_SECONDARY};
-        border-top: 1px solid {c.BORDER};
-        padding: 2px 8px;
-        font-size: 12px;
-    }}
-    QStatusBar QLabel {{
-        color: {c.TEXT_SECONDARY};
-        padding: 0 4px;
-    }}
-
-    /* --- Кнопки (QPushButton) --- */
-    QPushButton {{
-        background-color: {c.BG_PANEL};
-        color: {c.TEXT_PRIMARY};
-        border: 1px solid {c.BORDER};
-        border-radius: 4px;
-        padding: 5px 12px;
-        font-size: 12px;
-        font-weight: 500;
-        min-height: 18px;
-    }}
-    QPushButton:hover {{
-        background-color: {c.BG_HOVER};
-        border-color: {c.BORDER_HOVER};
-    }}
-    QPushButton:pressed {{
-        background-color: {c.BG_ACTIVE};
-    }}
-    QPushButton:disabled {{
-        background-color: {c.BG_APP};
-        color: {c.TEXT_DISABLED};
-        border-color: {c.BORDER};
-    }}
-    QPushButton:default {{
-        background-color: {c.PRIMARY_BTN_BG};
-        color: #FFFFFF;
-        border-color: {c.PRIMARY_BTN_BG};
-        font-weight: 600;
-    }}
-    QPushButton:default:hover {{ background-color: {c.PRIMARY_BTN_HOVER}; border-color: {c.PRIMARY_BTN_HOVER}; }}
-
+    QToolBar QToolButton:enabled:hover, QWidget#measurementHUD QToolButton:hover,
+    QFrame#zoomControls QPushButton:hover {{ background: {c.BG_HOVER}; }}
+    QToolBar QToolButton#pointTool:enabled, QToolBar QToolButton:checked,
+    QWidget#measurementHUD QToolButton:checked {{ background: {c.ACCENT_LIGHT}; color: {c.ACCENT}; }}
+    QToolBar QToolButton:disabled {{ color: {c.TEXT_DISABLED}; }}
+    QStatusBar {{ background: {c.BG_PANEL}; border-top: 1px solid {c.BORDER}; }}
+    QStatusBar::item {{ border: none; }}
+    QStatusBar QLabel {{ font-size: 12px; color: {c.TEXT_SECONDARY}; padding: 3px 8px; }}
+    QSplitter::handle {{ background: {c.SPLITTER_HANDLE}; }}
+    QSplitter::handle:horizontal {{ width: 3px; }}
+    QSplitter::handle:vertical {{ height: 3px; }}
+    QSplitter::handle:hover {{ background: {c.ACCENT}; }}
+    QDialog QLabel, QCheckBox, QRadioButton {{ color: {c.TEXT_PRIMARY}; spacing: 7px; }}
+    QCheckBox:disabled, QRadioButton:disabled {{ color: {c.TEXT_DISABLED}; }}
     QGroupBox {{
-        color: {c.TEXT_PRIMARY};
-        border: 1px solid {c.BORDER};
-        border-radius: 6px;
-        margin-top: 12px;
-        padding: 10px;
-        font-weight: 600;
+        background: {c.BG_PANEL}; border: 1px solid {c.BORDER}; border-radius: 9px;
+        margin-top: 12px; padding: 14px 10px 10px; font-weight: 600;
     }}
-    QGroupBox::title {{ subcontrol-origin: margin; left: 10px; padding: 0 4px; }}
-
-    /* Акцентная кнопка добавления */
-    QPushButton#btnAddPoint {{
-        background-color: {c.ACCENT_LIGHT};
-        border-color: {c.ACCENT_BORDER};
-        color: {c.ACCENT};
+    QGroupBox::title {{ subcontrol-origin: margin; left: 10px; padding: 0 5px; color: {c.ACCENT}; }}
+    QPushButton {{
+        min-height: 22px; padding: 5px 12px; border-radius: 7px; border: 1px solid {c.BORDER};
+        background: {c.BG_PANEL}; font-weight: 500;
     }}
-    QPushButton#btnAddPoint:hover {{
-        background-color: {c.ACCENT_HOVER_BG};
-        border-color: {c.ACCENT};
+    QPushButton:enabled:hover {{ background: {c.BG_HOVER}; border-color: {c.BORDER_HOVER}; }}
+    QPushButton:pressed, QPushButton:checked {{ background: {c.ACCENT_LIGHT}; color: {c.ACCENT}; }}
+    QPushButton:default, QPushButton#primaryAccentBtn, QPushButton#btnOpenMapCanvas {{
+        background: {c.PRIMARY_BTN_BG}; border-color: {c.PRIMARY_BTN_BG}; color: white; font-weight: 600;
     }}
-
-    QPushButton#btnAddPoint, QPushButton#btnEditPoint, QPushButton#btnDeletePoint {{
-        padding: 4px 6px;
-        font-size: 11px;
+    QPushButton:default:hover, QPushButton#primaryAccentBtn:hover, QPushButton#btnOpenMapCanvas:hover {{
+        background: {c.PRIMARY_BTN_HOVER}; border-color: {c.PRIMARY_BTN_HOVER};
     }}
-
-    QPushButton#btnCreateGroup {{
-        background-color: {c.ACCENT_LIGHT};
-        border-color: {c.ACCENT_BORDER};
-        color: {c.ACCENT};
-        font-weight: 600;
-        padding: 3px 8px;
+    QPushButton:disabled, QPushButton#primaryAccentBtn:disabled, QLineEdit:disabled, QComboBox:disabled,
+    QSpinBox:disabled, QDoubleSpinBox:disabled {{
+        color: {c.TEXT_DISABLED}; background: {c.BG_APP}; border-color: {c.BORDER};
     }}
-    QPushButton#btnOpenProjectCanvas, QPushButton#btnImportPointsCanvas {{
-        color: {c.TEXT_SECONDARY};
-        border-color: transparent;
-        padding: 4px 7px;
+    QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QPlainTextEdit, QTextEdit {{
+        background: {c.BG_PANEL}; color: {c.TEXT_PRIMARY}; border: 1px solid {c.BORDER};
+        border-radius: 7px; padding: 5px 9px; min-height: 22px;
     }}
-    QPushButton#btnOpenProjectCanvas:hover, QPushButton#btnImportPointsCanvas:hover {{
-        color: {c.ACCENT};
-        background-color: {c.ACCENT_LIGHT};
-    }}
-
-    /* Сдержанная кнопка удаления */
-    QPushButton#btnDeletePoint:hover:!disabled {{
-        background-color: {c.DANGER_LIGHT};
-        border-color: {c.DANGER};
-        color: {c.DANGER};
-    }}
-
-    /* --- Поле ввода (QLineEdit) --- */
-    QLineEdit {{
-        background-color: {c.BG_PANEL};
-        color: {c.TEXT_PRIMARY};
-        border: 1px solid {c.BORDER};
-        border-radius: 4px;
-        padding: 4px 8px;
-        font-size: 12px;
-        selection-background-color: {c.SELECTION_BG};
-        selection-color: {c.SELECTION_TEXT};
-    }}
-    QLineEdit:focus {{
+    QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus,
+    QPlainTextEdit:focus, QTextEdit:focus, QPushButton:focus, QListWidget:focus {{
         border-color: {c.BORDER_FOCUS};
     }}
-
-    QComboBox {{
-        background: {c.BG_PANEL};
-        border: 1px solid {c.BORDER};
-        border-radius: 4px;
-        padding: 4px 8px;
-        min-height: 18px;
+    QComboBox::drop-down {{ border: none; width: 23px; }}
+    QComboBox::down-arrow, QSpinBox::down-arrow, QDoubleSpinBox::down-arrow {{
+        image: url("{icons}/down.svg"); width: 12px; height: 12px;
     }}
-    QComboBox:hover, QComboBox:focus {{ border-color: {c.BORDER_FOCUS}; }}
-    QComboBox::drop-down {{ border: none; width: 22px; }}
-
-    /* --- Таблица (QTableWidget) --- */
-    QTableWidget {{
-        background-color: {c.BG_PANEL};
-        color: {c.TEXT_PRIMARY};
-        border: 1px solid {c.BORDER};
-        border-radius: 4px;
-        gridline-color: {c.GRIDLINE};
-        selection-background-color: {c.SELECTION_BG};
-        selection-color: {c.SELECTION_TEXT};
-        font-size: 12px;
+    QSpinBox::up-button, QDoubleSpinBox::up-button, QSpinBox::down-button, QDoubleSpinBox::down-button {{
+        width: 20px; border: 0;
     }}
-    QTableWidget::item {{
-        padding: 4px 6px;
-        border-bottom: 1px solid {c.GRIDLINE};
+    QSpinBox::up-arrow, QDoubleSpinBox::up-arrow {{
+        image: url("{icons}/up.svg"); width: 12px; height: 12px;
     }}
-    QTableWidget::item:selected {{
-        background-color: {c.SELECTION_BG};
-        color: {c.SELECTION_TEXT};
+    QComboBox QAbstractItemView, QTreeWidget, QListWidget, QTableWidget {{
+        background: {c.BG_PANEL}; color: {c.TEXT_PRIMARY}; gridline-color: {c.GRIDLINE};
+        border: 1px solid {c.BORDER}; border-radius: 7px; alternate-background-color: {c.BG_HOVER};
     }}
     QHeaderView::section {{
-        background-color: {c.BG_APP};
-        color: {c.TEXT_SECONDARY};
-        padding: 5px 6px;
-        border: none;
-        border-right: 1px solid {c.BORDER};
-        border-bottom: 1px solid {c.BORDER};
-        font-size: 11px;
-        font-weight: 600;
+        background: {c.BG_APP}; color: {c.TEXT_SECONDARY}; font-size: 12px; font-weight: 600;
+        border: none; border-bottom: 1px solid {c.BORDER}; padding: 6px 7px;
     }}
-
-    /* --- Холст карты --- */
-    QGraphicsView#mapCanvas {{
-        border: 1px solid {c.BORDER};
-        border-radius: 4px;
-        background-color: {c.CANVAS_BG};
+    QTableWidget::item {{ padding: 2px 6px; }}
+    QTreeWidget::item, QListWidget#overlayList::item {{ padding: 6px; }}
+    QTreeWidget::item:selected, QTableWidget::item:selected, QListWidget::item:selected {{
+        background: {c.SELECTION_BG}; color: {c.SELECTION_TEXT};
     }}
-    QWidget#measurementHUD {{
-        background-color: {c.BG_PANEL};
-        border: 1px solid {c.BORDER};
-        border-radius: 6px;
+    QTabWidget::pane {{ border: 1px solid {c.BORDER}; background: {c.BG_PANEL}; border-radius: 8px; }}
+    QTabBar::tab {{
+        color: {c.TEXT_SECONDARY}; background: transparent; padding: 8px 10px;
+        border-bottom: 2px solid transparent;
     }}
-
-    /* --- Чекбоксы --- */
-    QCheckBox {{
-        color: {c.TEXT_PRIMARY};
-        spacing: 6px;
-        font-size: 12px;
-    }}
-
-    /* --- Панель свойств --- */
-    QFrame#propertiesPlaceholder {{
-        border: 1px solid {c.BORDER};
-        border-radius: 6px;
-        background-color: {c.BG_PANEL};
-    }}
-
-    /* --- Диалоги и навигационные списки --- */
-    QDialog {{
-        background-color: {c.BG_APP};
-    }}
-    QDialog QLabel {{ color: {c.TEXT_PRIMARY}; }}
-    QTabWidget::pane {{ border: 1px solid {c.BORDER}; border-radius: 6px; top: -1px; }}
-    QTabBar::tab {{ background: {c.BG_APP}; color: {c.TEXT_SECONDARY}; padding: 7px 12px; margin-right: 2px; border: 1px solid transparent; border-top-left-radius: 5px; border-top-right-radius: 5px; }}
-    QTabBar::tab:selected {{ background: {c.BG_PANEL}; color: {c.ACCENT}; border-color: {c.BORDER}; border-bottom-color: {c.BG_PANEL}; font-weight: 600; }}
-    QMessageBox {{ background-color: {c.BG_PANEL}; }}
-    QTreeWidget {{
-        background-color: {c.BG_PANEL};
-        color: {c.TEXT_PRIMARY};
-        border: 1px solid {c.BORDER};
-        border-radius: 6px;
-        padding: 3px;
-    }}
-    QTreeWidget::item {{ padding: 5px 6px; border-radius: 4px; }}
-    QTreeWidget::item:selected {{ background-color: {c.SELECTION_BG}; color: {c.SELECTION_TEXT}; }}
-    QScrollBar:vertical {{ background: transparent; width: 10px; margin: 3px; }}
-    QScrollBar::handle:vertical {{ background: {c.SCROLLBAR_HANDLE}; border-radius: 4px; min-height: 28px; }}
-    QScrollBar::handle:vertical:hover {{ background: {c.SCROLLBAR_HOVER}; }}
-    QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
+    QTabBar::tab:hover {{ background: {c.BG_HOVER}; }}
+    QTabBar::tab:selected {{ border-bottom-color: {c.ACCENT}; color: {c.ACCENT}; font-weight: 600; }}
+    QScrollBar {{ background: {c.BG_APP}; border: none; }}
+    QScrollBar:vertical {{ width: 10px; }}
+    QScrollBar:horizontal {{ height: 10px; }}
+    QScrollBar::handle {{ background: {c.SCROLLBAR_HANDLE}; border: 2px solid {c.BG_APP}; border-radius: 5px; }}
+    QScrollBar::handle:vertical {{ min-height: 26px; }}
+    QScrollBar::handle:horizontal {{ min-width: 26px; }}
+    QScrollBar::handle:hover {{ background: {c.SCROLLBAR_HOVER}; }}
+    QScrollBar::add-line, QScrollBar::sub-line {{ width: 0; height: 0; }}
+    QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
+    QSlider::groove:horizontal {{ background: {c.BG_ACTIVE}; height: 4px; border-radius: 2px; }}
+    QSlider::sub-page:horizontal {{ background: {c.ACCENT}; border-radius: 2px; }}
+    QSlider::handle:horizontal {{ background: {c.ACCENT}; width: 14px; margin: -5px 0; border-radius: 7px; }}
     """
 
 
@@ -499,6 +279,7 @@ def get_theme_manager() -> ThemeManager:
 
 
 class DarkPalette(LightPalette):
+    BORDER_FOCUS = "#5DD8C7"
     BG_APP = "#111827"
     BG_PANEL = "#1F2937"
     BG_HOVER = "#293548"
@@ -508,22 +289,22 @@ class DarkPalette(LightPalette):
     TEXT_SECONDARY = "#CBD5E1"
     TEXT_MUTED = "#94A3B8"
     TEXT_DISABLED = "#94A3B8"
-    ACCENT = "#93C5FD"
-    PRIMARY_BTN_BG = "#2563EB"
-    PRIMARY_BTN_HOVER = "#3B82F6"
-    ACCENT_LIGHT = "#1E3A5F"
-    SELECTION_BG = "#1E40AF"
+    ACCENT = "#72DFCE"
+    PRIMARY_BTN_BG = "#08786F"
+    PRIMARY_BTN_HOVER = "#08867D"
+    ACCENT_LIGHT = "#154445"
+    SELECTION_BG = "#10534F"
     SELECTION_TEXT = "#FFFFFF"
     DANGER_LIGHT = "#450A0A"
     DANGER = "#FCA5A5"
     SPLITTER_HANDLE = "#475569"
     CANVAS_BG = "#0F172A"
     GRIDLINE = "#334155"
-    ACCENT_BORDER = "#1D4ED8"
-    ACCENT_HOVER_BG = "#1E40AF"
+    ACCENT_BORDER = "#07645E"
+    ACCENT_HOVER_BG = "#10534F"
     SCROLLBAR_HANDLE = "#475569"
     SCROLLBAR_HOVER = "#64748B"
-    HEADER_HIGHLIGHT_BG = "#1E3A5F"
+    HEADER_HIGHLIGHT_BG = "#154445"
     SECTION_TITLE = "#CBD5E1"
     STATUS_OK = "#4ADE80"
     STATUS_ERR = "#FCA5A5"
@@ -531,215 +312,56 @@ class DarkPalette(LightPalette):
 
 
 def get_shared_widget_stylesheet(c):
+    """Start screen, map tools and workspace panels."""
     return f"""
-    QWidget {{ color: {c.TEXT_PRIMARY}; }}
-    QDialog, QWizard, QTabWidget::pane {{ background: {c.BG_APP}; }}
-    QTabWidget::pane {{ border: 1px solid {c.BORDER}; border-radius: 6px; }}
-    QTabBar::tab {{ background: {c.BG_PANEL}; padding: 6px 8px; border-bottom: 2px solid transparent; }}
-    QTabBar::tab:selected {{ background: {c.BG_HOVER}; border-bottom-color: {c.ACCENT}; }}
-    QPlainTextEdit, QTextEdit, QSpinBox, QDoubleSpinBox, QTreeWidget, QListWidget {{
-        background: {c.BG_PANEL}; color: {c.TEXT_PRIMARY}; border: 1px solid {c.BORDER}; border-radius: 4px;
+    QFrame#startPaper, QScrollArea#startScroll, QWidget#leftPanel, QWidget#pointsPanel,
+    QWidget#propertiesPanel, QWidget#layersContainer {{ background: {c.BG_PANEL}; }}
+    QLabel#emptyTitleLabel {{ font-size: 36px; font-weight: 700; color: {c.TEXT_PRIMARY}; }}
+    QPushButton#btnOpenMapCanvas, QPushButton#btnOpenProjectEmpty, QPushButton#btnOnline {{
+        min-height: 40px; font-size: 15px; font-weight: 600; text-align: left;
+        border-radius: 10px; padding: 6px 18px;
     }}
-    QGroupBox {{ border: 1px solid {c.BORDER}; border-radius: 6px; margin-top: 10px; padding: 12px; }}
-    QGroupBox::title {{ subcontrol-origin: margin; left: 10px; }}
-
-    /* --- Hydrogen Visual System Tokens --- */
-    QWidget {{
-        font-family: "Segoe UI", "Inter", Arial, sans-serif;
-        font-size: 13px;
+    QPushButton#btnOnline:hover, QPushButton#btnOpenProjectEmpty:hover, QPushButton#recentFileLink:hover {{
+        color: {c.ACCENT}; background: {c.ACCENT_LIGHT}; border-color: {c.ACCENT_BORDER};
     }}
-    QLabel {{
-        font-size: 13px;
+    QLabel#emptyHintLabel, QLabel#overlayHint, QLabel#layersEmptyLabel {{
+        color: {c.TEXT_SECONDARY}; padding: 5px 0;
     }}
-    QStatusBar QLabel {{
-        font-size: 12px;
-        padding: 2px 6px;
-    }}
-    QPushButton {{
-        min-height: 24px;
-        padding: 4px 12px;
-        border-radius: 5px;
-    }}
-    QPushButton:focus, QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus, QListWidget:focus {{
-        border: 1px solid {c.BORDER_FOCUS};
-        outline: none;
-    }}
-    QPushButton#primaryAccentBtn {{
-        background-color: {c.PRIMARY_BTN_BG};
-        color: #FFFFFF;
-        border: 1px solid {c.PRIMARY_BTN_BG};
-        font-weight: 600;
-    }}
-    QPushButton#primaryAccentBtn:hover {{
-        background-color: {c.PRIMARY_BTN_HOVER};
-        border-color: {c.PRIMARY_BTN_HOVER};
-    }}
-    QPushButton#primaryAccentBtn:disabled {{
-        background-color: {c.BORDER};
-        border-color: {c.BORDER};
-        color: {c.TEXT_MUTED};
-    }}
-    QToolBar#mainToolBar {{
-        background-color: {c.BG_PANEL};
-        border-bottom: 1px solid {c.BORDER};
-        padding: 4px 8px;
-        spacing: 4px;
-    }}
-    QToolBar#mainToolBar QToolButton {{
-        min-height: 24px;
-        padding: 4px 8px;
-        border-radius: 5px;
-        color: {c.TEXT_PRIMARY};
-        background-color: transparent;
-        border: 1px solid transparent;
-        font-size: 12px;
-    }}
-    QToolBar#mainToolBar QToolButton:hover {{
-        background-color: {c.BG_HOVER};
-        border-color: {c.BORDER};
-    }}
-    QToolBar#mainToolBar QToolButton:checked {{
-        background-color: {c.ACCENT_LIGHT};
-        border: 1px solid {c.ACCENT};
-        color: {c.ACCENT};
-        font-weight: 600;
-    }}
-    QToolBar#mainToolBar QToolButton:disabled {{
-        color: {c.TEXT_MUTED};
-    }}
-    QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox {{
-        background-color: {c.BG_PANEL};
-        color: {c.TEXT_PRIMARY};
-        border: 1px solid {c.BORDER};
-        border-radius: 5px;
-        padding: 4px 8px;
-        min-height: 24px;
-    }}
-    QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled {{
-        color: {c.TEXT_MUTED};
-        background-color: {c.BG_APP};
-    }}
-    QCheckBox, QRadioButton {{
-        color: {c.TEXT_PRIMARY};
-        spacing: 6px;
-        font-size: 13px;
-    }}
-    QCheckBox:disabled, QRadioButton:disabled {{
-        color: {c.TEXT_MUTED};
-    }}
-
-    /* --- Empty State Card (Theme-aware) --- */
-    QFrame#emptyStateCard {{
-        background-color: {c.BG_PANEL};
-        border: 1px solid {c.BORDER};
-        border-radius: 8px;
-    }}
-    QLabel#emptyTitleLabel {{
-        font-size: 18px;
-        font-weight: 700;
-        color: {c.TEXT_PRIMARY};
-    }}
-    QLabel#emptyStatusLabel {{
-        font-size: 14px;
-        font-weight: 600;
-        color: {c.TEXT_SECONDARY};
-    }}
-    QLabel#emptyHintLabel {{
-        font-size: 12px;
-        color: {c.TEXT_MUTED};
-    }}
-    QLabel#emptySectionLabel {{
-        font-size: 12px;
-        font-weight: 600;
-        color: {c.TEXT_SECONDARY};
-    }}
-    QPushButton#btnOpenMapCanvas {{
-        background-color: {c.PRIMARY_BTN_BG};
-        color: #FFFFFF;
-        border: 1px solid {c.PRIMARY_BTN_BG};
-        border-radius: 5px;
-        padding: 6px 16px;
-        min-height: 24px;
-        font-size: 13px;
-        font-weight: 600;
-    }}
-    QPushButton#btnOpenMapCanvas:hover {{
-        background-color: {c.PRIMARY_BTN_HOVER};
-        border-color: {c.PRIMARY_BTN_HOVER};
-    }}
-    QPushButton#btnOpenProjectEmpty {{
-        background-color: {c.BG_APP};
-        color: {c.TEXT_PRIMARY};
-        border: 1px solid {c.BORDER};
-        border-radius: 5px;
-        padding: 6px 16px;
-        min-height: 24px;
-        font-size: 13px;
-        font-weight: 600;
-    }}
-    QPushButton#btnOpenProjectEmpty:hover {{
-        background-color: {c.BG_HOVER};
-        border-color: {c.ACCENT};
-        color: {c.ACCENT};
-    }}
+    QLabel#emptySectionLabel {{ color: {c.TEXT_SECONDARY}; font-weight: 600; padding: 6px; }}
     QPushButton#recentFileLink {{
-        background-color: transparent;
-        color: {c.TEXT_PRIMARY};
-        border: 1px solid transparent;
-        border-radius: 4px;
-        padding: 4px 8px;
-        min-height: 20px;
-        text-align: left;
-        font-size: 12px;
+        border-color: transparent; background: transparent; text-align: left; padding: 4px 6px;
     }}
-    QPushButton#recentFileLink:hover {{
-        background-color: {c.ACCENT_LIGHT};
-        color: {c.ACCENT};
+    QScrollArea#propertyScroll, QFrame#propertiesPlaceholder {{ background: {c.BG_PANEL}; border: 0; }}
+    QLabel#propertiesTitle {{ font-weight: 700; font-size: 15px; padding: 2px 6px; }}
+    QLabel#secCoordsLabel, QLabel#secMarkerLabel, QLabel#secZoneLabel {{
+        color: {c.ACCENT}; font-weight: 600; padding: 5px 0; border-bottom: 1px solid {c.BORDER};
     }}
-
-    /* --- Settings Dialog Sidebar --- */
-    QListWidget#settingsNavList {{
-        background-color: {c.BG_PANEL};
-        border: 1px solid {c.BORDER};
-        border-radius: 6px;
-        padding: 4px;
-        outline: none;
+    QLabel#pointName {{ font-weight: 600; }}
+    QToolButton#expandTable {{
+        border-radius: 6px; background: {c.BG_HOVER}; color: {c.ACCENT}; padding: 4px;
     }}
-    QListWidget#settingsNavList::item {{
-        padding: 8px 10px;
-        border-radius: 4px;
-        color: {c.TEXT_PRIMARY};
+    QToolButton#expandTable:hover {{ background: {c.ACCENT_LIGHT}; }}
+    QTabWidget#navigator::pane {{ border: none; }}
+    QTabWidget#navigator QTabBar::tab {{ padding: 8px 7px; }}
+    QLabel#mapTitle, QLabel#pointsTitle {{ font-weight: 700; font-size: 14px; padding: 0 4px; }}
+    QLabel#pointCountLabel, QLabel#activeToolPill {{
+        background: {c.ACCENT_LIGHT}; color: {c.ACCENT}; padding: 4px 10px;
+        font-size: 12px; font-weight: 600; border-radius: 10px;
     }}
-    QListWidget#settingsNavList::item:hover {{
-        background-color: {c.BG_HOVER};
+    QPushButton#btnAddPoint:enabled {{ background: {c.ACCENT_LIGHT}; color: {c.ACCENT}; border-color: {c.ACCENT_BORDER}; }}
+    QPushButton#btnDeletePoint:enabled:hover {{ background: {c.DANGER_LIGHT}; color: {c.DANGER}; }}
+    QPushButton#btnAddPoint, QPushButton#btnEditPoint, QPushButton#btnDeletePoint {{
+        font-size: 12px; padding: 4px 7px;
     }}
-    QListWidget#settingsNavList::item:selected {{
-        background-color: {c.ACCENT_LIGHT};
-        color: {c.ACCENT};
-        font-weight: 600;
+    QGraphicsView#mapCanvas {{ background: {c.CANVAS_BG}; border: 0; }}
+    QFrame#zoomControls, QWidget#measurementHUD {{
+        background: {c.BG_PANEL}; border: 1px solid {c.BORDER}; border-radius: 9px;
     }}
-
-    /* --- Update Notification Banner --- */
-    QFrame#updateNotificationBanner {{
-        background-color: {c.ACCENT_LIGHT};
-        border-bottom: 1px solid {c.ACCENT_BORDER};
-        padding: 4px 12px;
-    }}
-    QLabel#updateBannerLabel {{
-        color: {c.TEXT_PRIMARY};
-        font-size: 13px;
-        font-weight: 500;
-    }}
-    QLabel#activeToolPill {{
-        background-color: {c.ACCENT_LIGHT};
-        color: {c.ACCENT};
-        border: 1px solid {c.ACCENT_BORDER};
-        border-radius: 4px;
-        padding: 2px 8px;
-        font-size: 12px;
-        font-weight: 600;
-    }}
-    QToolTip {{ background: {c.BG_PANEL}; color: {c.TEXT_PRIMARY}; border: 1px solid {c.BORDER}; }}
-    QScrollArea, QWidget#settingsScrollViewport, QWidget#settingsPage {{ background: {c.BG_APP}; }}
-    QComboBox QAbstractItemView {{ background: {c.BG_PANEL}; color: {c.TEXT_PRIMARY}; selection-background-color: {c.SELECTION_BG}; }}
+    QFrame#zoomControls QPushButton {{ padding: 0; font-size: 20px; color: {c.ACCENT}; }}
+    QWidget#measurementHUD QToolButton {{ padding: 5px; }}
+    QListWidget#settingsNavList {{ padding: 5px; }}
+    QListWidget#settingsNavList::item {{ padding: 9px; border-radius: 6px; }}
+    QListWidget#settingsNavList::item:hover {{ background: {c.BG_HOVER}; }}
+    QListWidget#settingsNavList::item:selected {{ background: {c.ACCENT_LIGHT}; color: {c.ACCENT}; }}
+    QFrame#updateNotificationBanner {{ background: {c.ACCENT_LIGHT}; border-radius: 6px; }}
     """

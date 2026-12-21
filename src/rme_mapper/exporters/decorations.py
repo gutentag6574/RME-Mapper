@@ -115,7 +115,7 @@ class MapDecorationRenderer:
         image_rect: QRectF,
         scale_factor: float,
         margin: float,
-        has_north_arrow: bool = True,
+        has_north_arrow: bool = False,
     ) -> QRectF:
         """Отрисовка компактной легенды типов объектов (формы маркеров и зоны)."""
         # Анализируем, какие формы маркеров реально есть среди видимых точек

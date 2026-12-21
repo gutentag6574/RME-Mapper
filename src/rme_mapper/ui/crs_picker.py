@@ -46,7 +46,7 @@ class CrsPicker(QWidget):
     def refresh_favorites(self):
         self.favorites.clear()
         self.favorites.addItem(tr("ux.choose_crs"), "")
-        for code in dict.fromkeys(["EPSG:4326", "EPSG:32639", "EPSG:3857"] + self.settings._get_string_list("crs/favorites")):
+        for code in dict.fromkeys(["EPSG:4326", "EPSG:32639", "EPSG:3857", "EPSG:28407"] + self.settings._get_string_list("crs/favorites")):
             try:
                 crs = pyproj.CRS.from_user_input(code)
                 self.favorites.addItem(f"{code} — {crs.name}", code)
@@ -54,6 +54,9 @@ class CrsPicker(QWidget):
                 continue
 
     def validate_crs(self, value):
+        self.favorites.blockSignals(True)
+        self.favorites.setCurrentIndex(max(0, self.favorites.findData(value.strip())))
+        self.favorites.blockSignals(False)
         try:
             crs = pyproj.CRS.from_user_input(value)
             units = crs.axis_info[0].unit_name if crs.axis_info else ""

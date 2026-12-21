@@ -249,7 +249,7 @@ class MapRenderer:
                     if overlay.get("crs") and not pyproj.CRS(overlay["crs"]).equals(pyproj.CRS(active_crs), ignore_axis_order=True):
                         from rme_mapper.services.georeference_service import GeoreferenceService
                         from rme_mapper.services.raster_warp_service import warp_image
-                        source, size = GeoreferenceService.load_full_image(overlay["path"])
+                        source, size = GeoreferenceService.load_overlay_image(overlay["path"])
                         warped, _ = warp_image(source, size, overlay["affine"], overlay["crs"], active_crs, adj_extent, (width, height))
                         painter.drawImage(0, 0, warped)
                     else:
@@ -462,7 +462,7 @@ class MapRenderer:
         if raster_affine is not None:
             from rme_mapper.services.georeference_service import GeoreferenceService
             try:
-                qimg, _ = GeoreferenceService.load_full_image(p)
+                qimg, (full_width, full_height) = GeoreferenceService.load_overlay_image(p)
                 a, b, c_aff, d, e, f_aff = raster_affine
                 m11 = float(a * scale)
                 m12 = float(-d * scale)
@@ -471,6 +471,7 @@ class MapRenderer:
                 dx = float((c_aff - min_x) * scale)
                 dy = float((max_y - f_aff) * scale)
                 t_export = QTransform(m11, m12, m21, m22, dx, dy)
+                t_export.scale(full_width / qimg.width(), full_height / qimg.height())
 
                 painter.save()
                 painter.setWorldTransform(t_export)

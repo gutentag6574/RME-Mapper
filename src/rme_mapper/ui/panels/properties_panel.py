@@ -9,6 +9,7 @@ from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
     QFormLayout,
     QFrame,
+    QScrollArea,
     QHBoxLayout,
     QLabel,
     QVBoxLayout,
@@ -50,10 +51,12 @@ class PropertiesPanel(QWidget):
 
     def _setup_ui(self) -> None:
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
+        layout.setContentsMargins(10, 10, 8, 8)
         layout.setSpacing(6)
 
         self.title_label = QLabel()
+        self.title_label.setObjectName("propertiesTitle")
         title_font = QFont()
         title_font.setBold(True)
         title_font.setPointSize(11)
@@ -62,11 +65,10 @@ class PropertiesPanel(QWidget):
 
         self.placeholder = QFrame()
         self.placeholder.setObjectName("propertiesPlaceholder")
-        self.placeholder.setFrameShape(QFrame.Shape.StyledPanel)
-        self.placeholder.setFrameShadow(QFrame.Shadow.Sunken)
+        self.placeholder.setFrameShape(QFrame.Shape.NoFrame)
 
         placeholder_layout = QVBoxLayout(self.placeholder)
-        placeholder_layout.setContentsMargins(10, 10, 10, 10)
+        placeholder_layout.setContentsMargins(5, 6, 5, 6)
         placeholder_layout.setSpacing(8)
 
         # Сообщение, если точка не выбрана
@@ -85,8 +87,8 @@ class PropertiesPanel(QWidget):
         prop_vbox.setSpacing(8)
 
         # 0. Раздел: Объект (Название, Номер, Категория, Описание, Видимость)
-        name_form = QFormLayout()
-        name_form.setLabelAlignment(Qt.AlignmentFlag.AlignRight)
+        self.name_form = name_form = QFormLayout()
+        name_form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft)
 
         from rme_mapper.ui.theme_manager import get_theme_manager
         prop_p = get_theme_manager().get_palette()
@@ -94,7 +96,7 @@ class PropertiesPanel(QWidget):
         self.prop_name_lbl = QLabel()
         self.prop_name_val = QLabel("—")
         self.prop_name_val.setWordWrap(True)
-        self.prop_name_val.setStyleSheet(f"font-weight: 600; color: {prop_p.TEXT_PRIMARY};")
+        self.prop_name_val.setObjectName("pointName")
         name_form.addRow(self.prop_name_lbl, self.prop_name_val)
 
         self.prop_object_number_lbl = QLabel()
@@ -115,7 +117,7 @@ class PropertiesPanel(QWidget):
         self.prop_description_lbl = QLabel()
         self.prop_description_val = QLabel("—")
         self.prop_description_val.setWordWrap(True)
-        self.prop_description_val.setStyleSheet(f"color: {prop_p.TEXT_SECONDARY}; max-height: 80px;")
+        self.prop_description_val.setWordWrap(True)
         name_form.addRow(self.prop_description_lbl, self.prop_description_val)
 
         self.prop_visibility_lbl = QLabel()
@@ -127,15 +129,10 @@ class PropertiesPanel(QWidget):
         # 1. Раздел: Координаты
         self.sec_coords_lbl = QLabel()
         self.sec_coords_lbl.setObjectName("secCoordsLabel")
-        sec_title_style = (
-            f"font-weight: 700; color: {prop_p.SECTION_TITLE}; font-size: 11px; "
-            f"border-bottom: 1px solid {prop_p.BORDER}; padding-bottom: 2px;"
-        )
-        self.sec_coords_lbl.setStyleSheet(sec_title_style)
         prop_vbox.addWidget(self.sec_coords_lbl)
 
         coords_form = QFormLayout()
-        coords_form.setLabelAlignment(Qt.AlignmentFlag.AlignRight)
+        coords_form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft)
         coords_form.setSpacing(4)
         self.prop_lat_lbl = QLabel()
         self.prop_lat_val = QLabel("—")
@@ -149,11 +146,10 @@ class PropertiesPanel(QWidget):
         # 2. Раздел: Маркер
         self.sec_marker_lbl = QLabel()
         self.sec_marker_lbl.setObjectName("secMarkerLabel")
-        self.sec_marker_lbl.setStyleSheet(sec_title_style)
         prop_vbox.addWidget(self.sec_marker_lbl)
 
         marker_form = QFormLayout()
-        marker_form.setLabelAlignment(Qt.AlignmentFlag.AlignRight)
+        marker_form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft)
         marker_form.setSpacing(4)
         self.prop_shape_lbl = QLabel()
         self.prop_shape_val = QLabel("—")
@@ -194,11 +190,10 @@ class PropertiesPanel(QWidget):
         # 3. Раздел: Зона
         self.sec_zone_lbl = QLabel()
         self.sec_zone_lbl.setObjectName("secZoneLabel")
-        self.sec_zone_lbl.setStyleSheet(sec_title_style)
         prop_vbox.addWidget(self.sec_zone_lbl)
 
-        zone_form = QFormLayout()
-        zone_form.setLabelAlignment(Qt.AlignmentFlag.AlignRight)
+        self.zone_form = zone_form = QFormLayout()
+        zone_form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft)
         zone_form.setSpacing(4)
         self.prop_zone_lbl = QLabel()
         self.prop_zone_val = QLabel("—")
@@ -240,7 +235,18 @@ class PropertiesPanel(QWidget):
         placeholder_layout.addWidget(self.prop_container)
         placeholder_layout.addStretch()
 
-        layout.addWidget(self.placeholder, stretch=1)
+        scroll = QScrollArea()
+        scroll.setObjectName("propertyScroll")
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setWidgetResizable(True)
+        scroll.setWidget(self.placeholder)
+        layout.addWidget(scroll, stretch=1)
+        for label in self.prop_container.findChildren(QLabel):
+            label.setTextFormat(Qt.TextFormat.PlainText)
+            label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            if label in (self.prop_color_val, self.prop_stroke_val, self.prop_zone_border_val,
+                         self.prop_zone_color_val):
+                label.setWordWrap(True)
         self.retranslate_ui()
 
     def retranslate_ui(self) -> None:
@@ -252,26 +258,26 @@ class PropertiesPanel(QWidget):
         self.sec_marker_lbl.setText(tr("properties.section_marker"))
         self.sec_zone_lbl.setText(tr("properties.section_zone"))
 
-        self.prop_name_lbl.setText(f"<b>{tr('properties.name')}</b>")
-        self.prop_object_number_lbl.setText(f"<b>{tr('properties.object_number')}</b>")
-        self.prop_category_lbl.setText(f"<b>{tr('properties.category')}</b>")
-        self.prop_group_lbl.setText(f"<b>{tr('properties.group')}</b>")
-        self.prop_description_lbl.setText(f"<b>{tr('properties.description')}</b>")
-        self.prop_visibility_lbl.setText(f"<b>{tr('properties.visibility')}</b>")
+        self.prop_name_lbl.setText(tr('properties.name'))
+        self.prop_object_number_lbl.setText(tr('properties.object_number'))
+        self.prop_category_lbl.setText(tr('properties.category'))
+        self.prop_group_lbl.setText(tr('properties.group'))
+        self.prop_description_lbl.setText(tr('properties.description'))
+        self.prop_visibility_lbl.setText(tr('properties.visibility'))
 
-        self.prop_lat_lbl.setText(f"<b>{tr('properties.latitude')}</b>")
-        self.prop_lon_lbl.setText(f"<b>{tr('properties.longitude')}</b>")
-        self.prop_shape_lbl.setText(f"<b>{tr('properties.shape')}</b>")
-        self.prop_size_lbl.setText(f"<b>{tr('properties.size')}</b>")
-        self.prop_color_lbl.setText(f"<b>{tr('properties.color')}</b>")
-        self.prop_opacity_lbl.setText(f"<b>{tr('properties.opacity')}</b>")
-        self.prop_stroke_lbl.setText(f"<b>{tr('properties.stroke')}</b>")
+        self.prop_lat_lbl.setText(tr('properties.latitude'))
+        self.prop_lon_lbl.setText(tr('properties.longitude'))
+        self.prop_shape_lbl.setText(tr('properties.shape'))
+        self.prop_size_lbl.setText(tr('properties.size'))
+        self.prop_color_lbl.setText(tr('properties.color'))
+        self.prop_opacity_lbl.setText(tr('properties.opacity'))
+        self.prop_stroke_lbl.setText(tr('properties.stroke'))
 
-        self.prop_zone_lbl.setText(f"<b>{tr('properties.zone')}</b>")
-        self.prop_zone_radius_lbl.setText(f"<b>{tr('properties.radius')}</b>")
-        self.prop_zone_color_lbl.setText(f"<b>{tr('properties.zone_color')}</b>")
-        self.prop_zone_opacity_lbl.setText(f"<b>{tr('properties.zone_opacity')}</b>")
-        self.prop_zone_border_lbl.setText(f"<b>{tr('properties.zone_border')}</b>")
+        self.prop_zone_lbl.setText(tr('properties.zone'))
+        self.prop_zone_radius_lbl.setText(tr('properties.radius'))
+        self.prop_zone_color_lbl.setText(tr('properties.zone_color'))
+        self.prop_zone_opacity_lbl.setText(tr('properties.zone_opacity'))
+        self.prop_zone_border_lbl.setText(tr('properties.zone_border'))
 
         if self._current_point is not None:
             self._render_point_data(self._current_point)
@@ -294,6 +300,12 @@ class PropertiesPanel(QWidget):
             self._render_point_data(self._current_point)
 
     def _render_point_data(self, point: MapPoint) -> None:
+        for label, value in ((self.prop_object_number_lbl, point.object_number),
+                             (self.prop_category_lbl, point.category),
+                             (self.prop_description_lbl, point.description)):
+            self.name_form.setRowVisible(label, bool(value))
+        for row in range(1, self.zone_form.rowCount()):
+            self.zone_form.setRowVisible(row, point.zone_enabled)
         self.prop_name_val.setText(point.name or "—")
         self.prop_object_number_val.setText(point.object_number or "—")
         self.prop_category_val.setText(point.category or "—")

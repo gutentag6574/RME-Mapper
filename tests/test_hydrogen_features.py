@@ -205,7 +205,7 @@ def test_workspace_tabs_empty_screen_and_active_mode_badge(qapp, clean_settings,
         win.map_canvas.recent_file_requested.connect(lambda kind, p: emitted_recent.append((kind, p)))
 
         # Нажимаем первую кнопку недавнего файла напрямую
-        links = [b for b in win.map_canvas.findChildren(QWidget) if b.objectName() == "recentFileLink"]
+        links = [b for b in win.map_canvas.empty_overlay.findChildren(QWidget) if b.objectName() == "recentFileLink"]
         assert len(links) == 2
         links[0].click()
         assert emitted_recent == [("project", str(proj_file))]
