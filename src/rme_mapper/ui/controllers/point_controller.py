@@ -95,6 +95,7 @@ class PointController(QObject):
 
     def _connect_signals(self) -> None:
         self._points_panel.add_clicked.connect(lambda: self.add_point_workflow())
+        self._points_panel.btn_lock.clicked.connect(lambda: self.toggle_lock(self._get_selected_point_ids()))
         self._points_panel.edit_clicked.connect(self.edit_point_workflow)
         self._points_panel.delete_clicked.connect(lambda: self.delete_point_workflow(confirm=True))
         self._points_panel.row_double_clicked.connect(self.on_table_row_double_clicked)
@@ -105,6 +106,8 @@ class PointController(QObject):
         self._map_canvas.add_point_mode_cancelled.connect(self.cancel_add_point_on_map_mode)
         self._map_canvas.point_moved.connect(self.on_point_moved_on_canvas)
         self._map_canvas.marker_double_clicked.connect(self.edit_marker)
+        self._map_canvas.markers_selected.connect(self._points_panel.select_point_ids)
+        self._map_canvas.marker_tooltip = self.marker_tooltip
         self._map_canvas.move_point_mode_cancelled.connect(self.cancel_move_point_mode)
 
     @property
@@ -338,6 +341,53 @@ class PointController(QObject):
             ]
         return pids
 
+    def marker_tooltip(self, point_id: str) -> str:
+        from html import escape
+        point = self._point_service.get_point(point_id)
+        if not point:
+            return ""
+        group = self._group_service.get_group(point.group_id) if self._group_service and point.group_id else None
+        name = escape(point.name[:80])
+        if point.object_number:
+            name = f"№ {escape(point.object_number[:30])} · {name}"
+        rows = [f"<b>{name}</b>", f"{point.latitude:.6f}, {point.longitude:.6f}"]
+        if group:
+            rows.append(escape(group.name[:80]))
+        if point.description:
+            rows.append(escape(point.description[:200]).replace("\n", "<br>"))
+        if point.locked:
+            rows.append(tr("tools.locked"))
+        return "<qt>" + "<br>".join(rows) + "</qt>"
+
+    def toggle_lock(self, ids: list[str]) -> None:
+        from dataclasses import replace
+        before = [p for pid in ids if (p := self._point_service.get_point(pid))]
+        if not before:
+            return
+        lock = not all(p.locked for p in before)
+        label = tr("tools.lock") if lock else tr("tools.unlock")
+
+        def apply(points):
+            rows = {pid: i for i, pid in enumerate(self._table_point_ids)}
+            for state in points:
+                point = self._point_service.get_point(state.id)
+                if point:
+                    point.locked = state.locked
+                    if point.id in rows:
+                        self._lock_icon(rows[point.id], point)
+            self._points_panel.selection_changed.emit()
+
+        self._undo_manager.push(BulkEditStyleCommand(
+            before, [replace(p, locked=lock) for p in before], apply, label
+        ), execute=True)
+        self._set_status(tr("tools.locked") if lock else tr("tools.unlocked"), 2500)
+
+    def _protected(self, ids):
+        if any(p.locked is True for pid in ids if (p := self._point_service.get_point(pid))):
+            self._set_status(tr("tools.unlock_first"), 4500)
+            return True
+        return False
+
     def edit_marker(self, point_id: str) -> None:
         """Edit only the marker under the cursor, regardless of earlier selection."""
         if self._point_service.get_point(point_id) is None:
@@ -354,6 +404,8 @@ class PointController(QObject):
 
         point_id = selected_ids[0]
         point = self._point_service.get_point(point_id)
+        if self._protected([point_id]):
+            return
         if not point:
             return
 
@@ -421,6 +473,9 @@ class PointController(QObject):
         """Сценарий удаления выбранных в таблице точек (одиночного или группового)."""
         selected_ids = self._get_selected_point_ids()
         if not selected_ids:
+            return
+
+        if self._protected(selected_ids):
             return
 
         # Групповое удаление
@@ -498,7 +553,7 @@ class PointController(QObject):
             points_list = [self._point_service.get_point(pid) for pid in selected_ids]
             valid_points = [p for p in points_list if p is not None]
 
-        if not valid_points:
+        if not valid_points or self._protected([p.id for p in valid_points]):
             return
 
         dialog = BulkPointStyleDialog(self._parent, points=valid_points)
@@ -600,6 +655,9 @@ class PointController(QObject):
         if not pt:
             return
 
+        if self._protected([point_id]):
+            self._render_point_on_canvas(pt, is_update=True)
+            return
         location = self.coordinates_at(final_x, final_y)
         if location is None:
             self._render_point_on_canvas(pt, is_update=True)
@@ -831,6 +889,16 @@ class PointController(QObject):
             )
             self._table_point_ids.insert(inserted_row, point.id)
 
+        if point.locked:
+            self._lock_icon(self._table_point_ids.index(point.id), point)
+
+    def _lock_icon(self, row, point):
+        from PySide6.QtGui import QIcon
+        from rme_mapper.ui.icon_factory import render_toolbar_icon
+        item = self._points_panel.points_table.item(row, 1)
+        if item:
+            item.setIcon(render_toolbar_icon("lock", "#C48527", size=16) if point.locked else QIcon())
+
     def update_point_in_table(self, row: int, point: MapPoint) -> None:
         """Обновление значений в строке таблицы."""
         shape_name = get_symbol_display_name(point.symbol)
@@ -852,6 +920,7 @@ class PointController(QObject):
             group_id=point.group_id,
             update_group=True,
         )
+        self._lock_icon(row, point)
 
     @staticmethod
     def _safe_transform_point(point: MapPoint, target_crs: str) -> tuple[float, float] | None:
@@ -940,6 +1009,9 @@ class PointController(QObject):
         self._table_point_ids = [p.id for p in points]
         self._points_panel.points_table.setRowCount(0)
         self._points_panel.populate_points_batch(points)
+        for row, point in enumerate(points):
+            if point.locked:
+                self._lock_icon(row, point)
 
     def reproject_all_points(self, target_crs: str) -> None:
         """Пересчет экранных координат всех точек и зон под новую CRS карты."""
@@ -1054,7 +1126,10 @@ class PointController(QObject):
         has_single = len(selected_ids) == 1
         has_any = len(selected_ids) > 0
 
-        self._points_panel.set_buttons_enabled(edit=has_single, delete=has_any)
+        locked = [p.locked for pid in selected_ids if (p := self._point_service.get_point(pid))]
+        self._points_panel.btn_lock.setVisible(has_any)
+        self._points_panel.btn_lock.setText(tr("tools.unlock") if locked and all(locked) else tr("tools.lock"))
+        self._points_panel.set_buttons_enabled(edit=has_single and not any(locked), delete=has_any and not any(locked))
         self._map_canvas.update_selected_label_ids(set(selected_ids))
 
         if has_single:
@@ -1083,13 +1158,20 @@ class PointController(QObject):
         if 0 <= row < len(self._table_point_ids):
             clicked_point = self._point_service.get_point(self._table_point_ids[row])
 
-        if not is_multi and clicked_point is not None and selected_ids != [clicked_point.id]:
+        if clicked_point is not None and clicked_point.id not in selected_ids:
+            is_multi = False
             table.selectRow(row)
             selected_ids = [clicked_point.id]
 
         target_ids = selected_ids if is_multi else ([clicked_point.id] if clicked_point else selected_ids)
 
         menu = QMenu(self._parent)
+
+        states = [p.locked for pid in target_ids if (p := self._point_service.get_point(pid))]
+        locked = bool(states) and all(states)
+        lock_action = menu.addAction(tr("tools.unlock") if locked else tr("tools.lock"))
+        lock_action.triggered.connect(lambda: self.toggle_lock(target_ids))
+        menu.addSeparator()
 
         # Подменю: Переместить в группу
         menu_move = menu.addMenu(tr("action.move_to_group"))
@@ -1119,6 +1201,8 @@ class PointController(QObject):
             act_toggle_vis = menu.addAction(tr("action.hide_object") if any_visible else tr("action.show_object"))
             menu.addSeparator()
             act_delete = menu.addAction(tr("action.delete_selected"))
+            act_delete.setEnabled(not any(states))
+            act_bulk_style.setEnabled(not any(states))
 
             action = menu.exec(table.viewport().mapToGlobal(pos))
             if action == act_bulk_style:
@@ -1137,8 +1221,9 @@ class PointController(QObject):
         point = clicked_point
 
         act_edit = menu.addAction(tr("action.edit_point"))
+        act_edit.setEnabled(not locked)
         act_move = menu.addAction(tr("action.move_point_context"))
-        act_move.setEnabled(has_map)
+        act_move.setEnabled(has_map and not locked)
         act_center = menu.addAction(tr("action.center_on_map"))
         act_center.setEnabled(has_map)
 
@@ -1159,6 +1244,7 @@ class PointController(QObject):
         act_yandex=web_menu.addAction(tr("audit.open_yandex"))
         menu.addSeparator()
         act_delete = menu.addAction(tr("action.delete_point"))
+        act_delete.setEnabled(not locked)
 
         action = menu.exec(table.viewport().mapToGlobal(pos))
         if point:

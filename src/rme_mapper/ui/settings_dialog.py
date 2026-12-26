@@ -212,6 +212,12 @@ class SettingsDialog(QDialog):
         self.interval.setRange(1, 300)
         self.interval.setValue(self.s.get_integer("recovery/seconds", 3, 1, 300))
         rec_form.addRow(tr("audit.recovery_seconds"), self.interval)
+        self.backup_minutes = QSpinBox()
+        self.backup_minutes.setRange(1, 120)
+        self.backup_minutes.setValue(self.s.get_integer("recovery/minutes", 5, 1, 120))
+        self.backup_minutes.setEnabled(self.recovery.isChecked())
+        self.recovery.toggled.connect(self.backup_minutes.setEnabled)
+        rec_form.addRow(tr("tools.interval"), self.backup_minutes)
         layout.addWidget(grp_rec)
 
         layout.addStretch(1)
@@ -966,6 +972,7 @@ class SettingsDialog(QDialog):
             s.set_startup_behavior(self.startup_behavior.currentData())
         s._set_bool("recovery/enabled", self.recovery.isChecked())
         s._set_str("recovery/seconds", str(self.interval.value()))
+        s._set_str("recovery/minutes", str(self.backup_minutes.value()))
 
         # Интерфейс
         s._set_str("ui/theme", str(self.theme.currentData()))

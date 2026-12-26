@@ -53,6 +53,7 @@ class PointsPanel(QWidget):
         self.setObjectName("pointsPanel")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
         self._had_points = False
+        self.keep_table_size = False
 
         self._active_group_filter: str | None = None
         self._search_debounce_timer = QTimer(self)
@@ -145,6 +146,11 @@ class PointsPanel(QWidget):
         self.btn_add.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_add.clicked.connect(self.add_clicked.emit)
         btn_row_layout.addWidget(self.btn_add)
+        self.btn_lock = QPushButton(self)
+        self.btn_lock.setFixedHeight(28)
+        self.btn_lock.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_lock.hide()
+        btn_row_layout.addWidget(self.btn_lock)
 
         self.btn_edit = QPushButton(self)
         self.btn_edit.setObjectName("btnEditPoint")
@@ -411,7 +417,8 @@ class PointsPanel(QWidget):
                 self.count_label.setText(tr("points.count_total", count=total))
         if bool(total) != self._had_points:
             self._had_points = bool(total)
-            self.expand_button.setChecked(self._had_points)
+            if not self.keep_table_size:
+                self.expand_button.setChecked(self._had_points)
         self.count_changed.emit(total, shown)
         self._update_reset_button_state()
 
@@ -509,7 +516,8 @@ class PointsPanel(QWidget):
                 self.count_label.setText(tr("points.count_total", count=total))
         if bool(total) != self._had_points:
             self._had_points = bool(total)
-            self.expand_button.setChecked(self._had_points)
+            if not self.keep_table_size:
+                self.expand_button.setChecked(self._had_points)
         self.count_changed.emit(total, shown)
         self._update_reset_button_state()
 

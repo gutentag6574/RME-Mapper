@@ -93,6 +93,25 @@ def get_light_stylesheet(palette=None) -> str:
     QFrame#zoomControls QPushButton:hover {{ background: {c.BG_HOVER}; }}
     QToolBar QToolButton#pointTool:enabled, QToolBar QToolButton:checked,
     QWidget#measurementHUD QToolButton:checked {{ background: {c.ACCENT_LIGHT}; color: {c.ACCENT}; }}
+    QToolBar QToolButton::menu-indicator {{
+        image: url("{icons}/down.svg"); subcontrol-origin: padding;
+        subcontrol-position: center right; width: 12px; height: 12px; right: 3px;
+    }}
+    QToolBar QToolButton#pointTool {{ padding-right: 20px; }}
+    QToolBar QToolButton#pointTool::menu-button {{
+        width: 22px; background: {c.ACCENT_LIGHT}; border: none;
+        border-left: 1px solid {c.BORDER}; border-top-right-radius: 6px; border-bottom-right-radius: 6px;
+    }}
+    QToolBar QToolButton#pointTool::menu-arrow {{
+        image: url("{icons}/down.svg"); width: 12px; height: 12px;
+    }}
+    QToolBar QToolButton#pointTool::menu-button:hover {{ background: {c.BG_HOVER}; }}
+    QListView#pointMatches {{
+        color: {c.TEXT_PRIMARY}; background: {c.BG_PANEL}; border: 1px solid {c.BORDER};
+        padding: 3px; outline: 0;
+    }}
+    QListView#pointMatches::item {{ padding: 7px; border-radius: 5px; }}
+    QListView#pointMatches::item:selected {{ background: {c.ACCENT_LIGHT}; color: {c.ACCENT}; }}
     QToolBar QToolButton:disabled {{ color: {c.TEXT_DISABLED}; }}
     QStatusBar {{ background: {c.BG_PANEL}; border-top: 1px solid {c.BORDER}; }}
     QStatusBar::item {{ border: none; }}

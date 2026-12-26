@@ -4,6 +4,10 @@ from __future__ import annotations
 
 from collections.abc import Callable
 import copy
+from datetime import datetime
+import hashlib
+import re
+import shutil
 import logging
 from pathlib import Path
 from typing import Any
@@ -67,6 +71,9 @@ class ProjectController(QObject):
         self._recovery_timer.setSingleShot(True)
         self._recovery_timer.setInterval(3000)
         self._recovery_timer.timeout.connect(self._save_recovery_snapshot_worker)
+        self._version_timer = QTimer(self)
+        self._version_timer.setSingleShot(True)
+        self._version_timer.timeout.connect(self._save_version)
 
     def set_group_service(self, service: Any) -> None:
         self._group_service = service
@@ -124,30 +131,104 @@ class ProjectController(QObject):
             self._project_loaded = True
             if hasattr(self, "_recovery_timer") and (not self._settings_service or self._settings_service._get_bool("recovery/enabled", True)):
                 self._recovery_timer.start()
+                if self._current_project_path and not self._version_timer.isActive():
+                    minutes = self._settings_service.get_integer("recovery/minutes", 5, 1, 120) if self._settings_service else 5
+                    self._version_timer.start(minutes * 60000)
         else:
             if hasattr(self, "_recovery_timer"):
                 self._recovery_timer.stop()
+                self._version_timer.stop()
         self._on_title_changed()
+
+    def _snapshot(self, folder: Path | None) -> ProjectData:
+        points = self._point_service.get_points()
+        profile = self._map_controller.active_profile
+        groups = self._group_service.list_groups() if self._group_service else []
+        preserve_map = self._unsupported_map_data if (profile is None and not self._map_controller.map_path) else None
+        return self._project_service.build_project_data(
+            map_path=self._map_controller.map_path,
+            layers=self._map_controller.loaded_layers,
+            points=points,
+            map_id=profile.id if profile else "",
+            map_profile=profile,
+            groups=groups,
+            preserve_map_data=preserve_map,
+            project_dir=folder,
+        )
+
+    @staticmethod
+    def _history_folder(path: Path) -> Path:
+        key = hashlib.sha256(str(path.resolve()).casefold().encode()).hexdigest()
+        return ProjectService.get_recovery_snapshot_path().parent / "history" / key
+
+    @classmethod
+    def backups(cls, path: Path) -> list[Path]:
+        folder = cls._history_folder(path)
+        return sorted((p for p in folder.glob("*.gpmap") if re.fullmatch(r"\d{8}-\d{6}-\d{6}", p.stem)), reverse=True)
+
+    def _write_version(self, path: Path, previous: Path | None = None) -> None:
+        folder = self._history_folder(path)
+        folder.mkdir(parents=True, exist_ok=True)
+        name = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+        target = folder / (name + ".gpmap")
+        if previous is not None:
+            tmp = target.with_suffix(".tmp")
+            try:
+                shutil.copyfile(previous, tmp)
+                tmp.replace(target)
+            finally:
+                tmp.unlink(missing_ok=True)
+        else:
+            # Keep all map paths relative to the original project.
+            self._project_service.save_project(self._snapshot(path.parent), target, create_backup=False)
+        for old in self.backups(path)[10:]:
+            old.unlink(missing_ok=True)
+
+    def _archive_previous(self, path: Path) -> bool:
+        try:
+            self._write_version(path, path.with_name(path.name + ".bak"))
+            return True
+        except OSError as exc:
+            logger.warning("Не удалось сохранить копию: %s", exc)
+            return False
+
+    def _save_version(self):
+        path = self._current_project_path
+        if not path or not self._is_modified:
+            return
+        if self._settings_service and not self._settings_service._get_bool("recovery/enabled", True):
+            return
+        try:
+            self._write_version(path)
+        except (OSError, ValueError, TypeError) as exc:
+            logger.warning("Не удалось сохранить версию: %s", exc)
+            self._set_status(tr("tools.backup_error"), 6000)
+
+    def restore_backup(self, backup: Path) -> bool:
+        path = self._current_project_path
+        if not path or backup not in self.backups(path):
+            return False
+        try:
+            project = self._project_service.load_project(backup)
+            if not self.maybe_save_prompt(tr("tools.history")):
+                return False
+            if not self._resolve_and_apply_project(project, path):
+                return False
+            self._current_project_path = path
+            self._point_controller.undo_manager.invalidate_clean_state()
+            self.set_modified(True)
+            self._set_status(tr("tools.restored"), 6000)
+            return True
+        except (OSError, ValueError, TypeError) as exc:
+            QMessageBox.warning(self._parent, tr("dialog.open_project_error_title"), str(exc))
+            return False
 
     def _save_recovery_snapshot_worker(self) -> None:
         """Фоновое сохранение снимка аварийного восстановления при наличии изменений."""
         if not self._is_modified:
             return
         try:
-            points = self._point_service.get_points()
-            profile = self._map_controller.active_profile
-            groups = self._group_service.list_groups() if self._group_service else []
-            preserve_map = self._unsupported_map_data if (profile is None and not self._map_controller.map_path) else None
-            project_data = self._project_service.build_project_data(
-                map_path=self._map_controller.map_path,
-                layers=self._map_controller.loaded_layers,
-                points=points,
-                map_id=profile.id if profile else "",
-                map_profile=profile,
-                groups=groups,
-                preserve_map_data=preserve_map,
-                project_dir=self._current_project_path.parent if self._current_project_path else None,
-            )
+            project_data = self._snapshot(self._current_project_path.parent if self._current_project_path else None)
             curr_path = str(self._current_project_path) if self._current_project_path else None
             self._project_service.save_recovery_snapshot(project_data, curr_path)
         except Exception as e:
@@ -157,6 +238,7 @@ class ProjectController(QObject):
         """Очистка таймеров и удаление аварийных снимков при штатном завершении работы."""
         if hasattr(self, "_recovery_timer"):
             self._recovery_timer.stop()
+            self._version_timer.stop()
         self._project_service.clear_recovery_snapshot()
 
     def maybe_save_prompt(self, action_name: str | None = None) -> bool:
@@ -240,21 +322,10 @@ class ProjectController(QObject):
     def _do_save(self, path: Path) -> bool:
         """Сериализация данных проекта и атомарная запись на диск."""
         try:
-            points = self._point_service.get_points()
-            profile = self._map_controller.active_profile
-            groups = self._group_service.list_groups() if self._group_service else []
-            preserve_map = self._unsupported_map_data if (profile is None and not self._map_controller.map_path) else None
-            project_data = self._project_service.build_project_data(
-                map_path=self._map_controller.map_path,
-                layers=self._map_controller.loaded_layers,
-                points=points,
-                map_id=profile.id if profile else "",
-                map_profile=profile,
-                groups=groups,
-                preserve_map_data=preserve_map,
-                project_dir=path.parent,
-            )
+            project_data = self._snapshot(path.parent)
+            previous = path.is_file()
             saved_path = self._project_service.save_project(project_data, path)
+            archived = not previous or self._archive_previous(saved_path)
             self._current_project_path = saved_path
             self._project_loaded = True
             self.set_modified(False)
@@ -264,7 +335,10 @@ class ProjectController(QObject):
             if self._settings_service:
                 self._settings_service.add_recent_project(str(saved_path))
                 self._settings_service.set_last_project_directory(str(saved_path))
-            self._set_status(tr("status.project_saved", path=saved_path.name), 3000)
+            if archived:
+                self._set_status(tr("status.project_saved", path=saved_path.name), 3000)
+            else:
+                self._set_status(tr("tools.backup_error"), 6000)
             logger.info("Проект успешно сохранен в %s", saved_path)
             return True
         except Exception as e:
@@ -383,6 +457,7 @@ class ProjectController(QObject):
             )
             self._unsupported_map_data = None
             online_prof.raster_overlays = copy.deepcopy(restored_overlays)
+            online_prof.bookmarks = copy.deepcopy(project.map.bookmarks)
             online_prof.annotations = copy.deepcopy(project.map.annotations)
             self._map_controller.load_map(online_prof)
             self.apply_project_data(project)
@@ -468,6 +543,7 @@ class ProjectController(QObject):
 
         if target_profile:
             target_profile.raster_overlays = copy.deepcopy(restored_overlays)
+            target_profile.bookmarks = copy.deepcopy(project.map.bookmarks)
             target_profile.annotations = copy.deepcopy(project.map.annotations)
             self._unsupported_map_data = None
             self._map_controller.load_map(target_profile)
@@ -488,6 +564,7 @@ class ProjectController(QObject):
                     control_points=project.map.control_points,
                     transformation_type=project.map.transformation_type,
                     raster_overlays=copy.deepcopy(restored_overlays),
+                    bookmarks=copy.deepcopy(project.map.bookmarks),
                     annotations=copy.deepcopy(project.map.annotations),
                 )
                 self._map_controller.load_map(runtime_prof)

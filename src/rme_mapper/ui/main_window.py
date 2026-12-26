@@ -312,6 +312,7 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
         self.navigation_tabs.setCurrentIndex(min(2, max(0, self._read_navigation_tab())))
 
         self.setup_audit_features()
+        self.setup_map_tools()
         self.navigation_tabs.setCurrentIndex(min(self.navigation_tabs.count()-1,max(0,self._saved_navigation_index)))
 
         # Восстановление сохраненного состояния интерфейса
@@ -511,7 +512,7 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
         self.move_pt_action.triggered.connect(lambda: self.point_controller.start_move_point_mode())
         self.move_pt_action.triggered.connect(self._update_active_mode_indicator)
         self.move_pt_action.setEnabled(False)
-        self.coords_menu.addAction(self.move_pt_action)
+        self.addAction(self.move_pt_action)
 
         self.coords_menu.addSeparator()
 
@@ -731,19 +732,46 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
         self.main_toolbar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
 
         # Добавление существующих действий в тулбар (без создания дубликатов)
-        self.main_toolbar.addAction(self.open_map_action)
+        self.open_tools = QMenu(self)
+        self.open_tools.addAction(self.open_map_action)
         self.online_menu_action = self.online_map_menu.menuAction()
-        self.main_toolbar.addAction(self.online_menu_action)
-        online = self.main_toolbar.widgetForAction(self.online_menu_action)
-        online.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        self.main_toolbar.addAction(self.open_action)
+        self.open_tools.addAction(self.online_menu_action)
+        self.open_tools.addAction(self.open_action)
+        self.open_tools_action = self.open_tools.menuAction()
+        self.main_toolbar.addAction(self.open_tools_action)
+        self.main_toolbar.widgetForAction(self.open_tools_action).setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.main_toolbar.addAction(self.save_action)
         self.main_toolbar.addSeparator()
         self.main_toolbar.addAction(self.undo_action)
         self.main_toolbar.addAction(self.redo_action)
         self.main_toolbar.addSeparator()
         self.main_toolbar.addAction(self.add_pt_action)
-        self.main_toolbar.widgetForAction(self.add_pt_action).setObjectName("pointTool")
+        point_button = self.main_toolbar.widgetForAction(self.add_pt_action)
+        point_button.setObjectName("pointTool")
+        self.point_tools = QMenu(point_button)
+        self.point_tools.addAction(self.add_pt_map_action)
+        self.quick_action = self.point_tools.addAction("")
+        self.quick_action.setCheckable(True)
+        self.quick_action.setShortcut("Ctrl+Shift+Q")
+        self.addAction(self.quick_action)
+        self.quick_action.toggled.connect(self.toggle_quick)
+        self.point_tools.addSeparator()
+        self.frame_action = self.point_tools.addAction("")
+        self.frame_action.setCheckable(True)
+        self.frame_action.toggled.connect(self.toggle_frame)
+        point_button.setMenu(self.point_tools)
+        point_button.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
+        self.measure_tools = QMenu(self)
+        self.measure_tools.addActions([self.measure_distance_action, self.measure_area_action])
+        self.measure_tools.addSeparator()
+        self.measure_tools.addAction(self.clear_measurements_action)
+        self.measure_tools_action = self.measure_tools.menuAction()
+        self.bookmark_menu = QMenu(self)
+        self.bookmark_menu.aboutToShow.connect(self.populate_bookmarks)
+        self.bookmark_action = self.bookmark_menu.menuAction()
+        for menu_action in (self.measure_tools_action, self.bookmark_action):
+            self.main_toolbar.addAction(menu_action)
+            self.main_toolbar.widgetForAction(menu_action).setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.main_toolbar.addAction(self.fit_map_action)
         self.main_toolbar.addSeparator()
         self.main_toolbar.addAction(self.add_overlay_action)
@@ -916,6 +944,8 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
 
     def _on_map_loaded(self, crs: str) -> None:
         """Слушатель успешной загрузки карты контроллером."""
+        if self.map_canvas.interaction_mode in ("quick_point", "frame"):
+            self.map_canvas.set_interaction_mode("navigation")
         self.map_canvas.set_active_crs(crs)
         self.restore_annotations()
         if hasattr(self, "raster_overlays_panel"):
@@ -960,12 +990,14 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
         # Keep the mode indicator and focus button reachable at larger font sizes.
         # Estimate using the actual font so compact mode never depends on the
         # previous layout (which would oscillate around the width threshold).
-        actions = (self.open_action, self.save_action, self.export_map_image_action,
-                   self.add_overlay_action, self.online_menu_action, self.add_pt_action, self.open_map_action)
-        metrics = self.main_toolbar.widgetForAction(self.open_action).fontMetrics()
+        actions = (self.bookmark_action, self.export_map_image_action, self.add_overlay_action,
+                   self.save_action, self.measure_tools_action, self.open_tools_action, self.add_pt_action)
+        metrics = self.main_toolbar.widgetForAction(self.open_tools_action).fontMetrics()
         labels = [metrics.horizontalAdvance(action.iconText()) + 8 for action in actions]
         badge = getattr(self, "active_mode_label", None)
-        required = 580 + sum(labels) + (badge.sizeHint().width() if badge else 0)
+        required = 690 + sum(labels)
+        if badge and self._active_mode_action.isVisible():
+            required += badge.sizeHint().width()
         for action, label_width in zip(actions, labels):
             compact = required > width
             button = self.main_toolbar.widgetForAction(action)
@@ -1027,12 +1059,20 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
         self._sync_start_page()
         enabled = bool(enabled) and not getattr(self, "_license_locked", False)
         if hasattr(self, "navigation_bar"):
-            self.navigation_bar.setVisible(enabled)
+            self.navigation_bar.setVisible(enabled and self.map_canvas.interaction_mode != "quick_point")
         if hasattr(self, "raster_overlays_panel"):
             self.raster_overlays_panel.setEnabled(not self._license_locked)
             self.add_overlay_action.setEnabled(enabled and self.map_controller.active_profile is not None)
-        if hasattr(self,"measure_bar"):
-            self.measure_bar.setVisible(enabled)
+        if hasattr(self, "quick_action"):
+            self.quick_action.setEnabled(enabled)
+            self.frame_action.setEnabled(enabled)
+            self.measure_tools_action.setEnabled(enabled)
+            self.bookmark_action.setEnabled(enabled and self.map_controller.active_profile is not None)
+            if not enabled:
+                self.quick_action.setChecked(False)
+                self.frame_action.setChecked(False)
+        if hasattr(self, "measure_bar"):
+            self.measure_bar.setVisible(enabled and self.map_canvas.has_measurements())
         if hasattr(self, "add_pt_action"):
             self.add_pt_action.setEnabled(enabled)
         if hasattr(self, "add_pt_map_action"):
@@ -1086,10 +1126,11 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
         has_multi = len(selected_ids) > 1
         has_map = self.map_controller.active_profile is not None or self.map_controller.map_path is not None
 
+        protected = any(p.locked for pid in selected_ids if (p := self._point_service.get_point(pid)))
         if hasattr(self, "delete_selected_action"):
-            self.delete_selected_action.setEnabled(has_sel)
+            self.delete_selected_action.setEnabled(has_sel and not protected)
         if hasattr(self, "bulk_edit_style_action"):
-            self.bulk_edit_style_action.setEnabled(has_multi)
+            self.bulk_edit_style_action.setEnabled(has_multi and not protected)
         if hasattr(self, "copy_selected_coords_action"):
             self.copy_selected_coords_action.setEnabled(has_sel)
         if hasattr(self, "zoom_to_selected_action"):
@@ -1215,6 +1256,9 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
     def _clear_measurements(self) -> None:
         """Очистка всех измерений на карте."""
         self.map_canvas.clear_measurements()
+        self._last_measurement = None
+        self.save_measurement_button.setEnabled(False)
+        self._update_active_mode_indicator()
         if hasattr(self, "clear_measurements_action"):
             self.clear_measurements_action.setEnabled(False)
         self._show_status_message(tr("measure.cleared"), 3000)
@@ -2001,6 +2045,11 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
     def set_license_locked(self, locked: bool) -> None:
         """Заблокировать или разблокировать рабочие функции при потере/подтверждении лицензии."""
         self._license_locked = bool(locked)
+        if hasattr(self, "history_action"):
+            self.history_action.setEnabled(not locked)
+            if locked:
+                self.quick_action.setChecked(False)
+                self.frame_action.setChecked(False)
         enabled = not self._license_locked
         self.setAcceptDrops(enabled)
 
@@ -2030,6 +2079,10 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
                 "redo_action",
                 "measure_distance_action",
                 "measure_area_action",
+                "quick_action",
+                "frame_action",
+                "measure_tools_action",
+                "bookmark_action",
                 "add_overlay_action",
                 "raster_overlays_panel",
             ):
@@ -2538,6 +2591,9 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
         fg, accent = pal.TEXT_PRIMARY, pal.ACCENT
         mapping = (
             ("open_map_action", "open_map"),
+            ("open_tools_action", "open_project"),
+            ("measure_tools_action", "measure_distance"),
+            ("bookmark_action", "bookmark"),
             ("online_menu_action", "globe"),
             ("add_overlay_action", "layers"),
             ("open_action", "open_project"),
@@ -2567,8 +2623,12 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
 
     def _apply_compact_toolbar_labels(self) -> None:
         """Установить лаконичные подписи кнопок тулбара без изменения текста в меню."""
+        self.translate_map_tools()
         mapping = (
             ("open_map_action", "toolbar.open_map"),
+            ("open_tools_action", "tools.open"),
+            ("measure_tools_action", "tools.measure"),
+            ("bookmark_action", "tools.bookmarks"),
             ("online_menu_action", "toolbar.online"),
             ("add_overlay_action", "toolbar.overlay"),
             ("open_action", "toolbar.open_project"),
@@ -2590,12 +2650,21 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
             or self.map_controller.map_path is not None
             or (bool(getattr(self.map_canvas, "active_crs", "")) and self.map_canvas.is_online_map_active())
         )
+        mode = self.map_canvas.interaction_mode
+        if hasattr(self, "measure_bar"):
+            self.measure_bar.setVisible(has_map and (mode.startswith("measure_") or self.map_canvas.has_measurements()))
+        has_map = has_map and mode != "navigation"
         if hasattr(self, "_active_mode_action"):
             self._active_mode_action.setVisible(has_map)
         self.active_mode_label.setVisible(has_map)
         if not has_map:
+            self._fit_toolbar(self.width())
             return
-        if getattr(self, "add_pt_map_action", None) and self.add_pt_map_action.isChecked():
+        if mode == "quick_point":
+            self.active_mode_label.setText(tr("tools.series"))
+        elif mode == "frame":
+            self.active_mode_label.setText(tr("tools.frame"))
+        elif getattr(self, "add_pt_map_action", None) and self.add_pt_map_action.isChecked():
             self.active_mode_label.setText(tr("toolbar.mode_add_point"))
         elif self.map_canvas.interaction_mode == "move_point":
             self.active_mode_label.setText(tr("toolbar.mode_move_point"))
