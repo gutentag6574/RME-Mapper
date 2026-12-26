@@ -29,7 +29,7 @@ from PySide6.QtWidgets import (
 )
 
 from rme_mapper.app_info import APP_VERSION
-from rme_mapper.i18n import tr
+from rme_mapper.i18n import get_language, tr
 from rme_mapper.services.update_service import (
     INSTALL_MODE_INSTALLED,
     INSTALL_MODE_PORTABLE,
@@ -76,30 +76,40 @@ def install_mode_display_name(mode: str) -> str:
 class ReleaseNotesDialog(QDialog):
     """Окно просмотра описания релиза и ссылки на GitHub."""
 
-    def __init__(self, info: UpdateInfo, parent: QWidget | None = None) -> None:
+    def __init__(self, info: UpdateInfo | None = None, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self.setWindowTitle(tr("updates.notes_title", version=info.latest_version))
-        self.resize(520, 380)
+        if info is None:
+            version = APP_VERSION
+            url = f"{RELEASES_HTML_URL}/tag/{version}"
+            path = Path(__file__).resolve().parents[1] / "resources" / "notes" / f"{version}.{get_language()}.md"
+            body = path.read_text(encoding="utf-8") if path.is_file() else url
+        else:
+            version = info.latest_version
+            url = info.html_url or RELEASES_HTML_URL
+            body = info.notes.strip() or url
+        self.setWindowTitle(tr("updates.notes_title", version=version))
+        self.resize(680, 540)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(16, 16, 16, 16)
         layout.setSpacing(10)
 
-        header = QLabel(f"{info.release_name} ({info.latest_version})", self)
-        header.setStyleSheet("font-weight: 700; font-size: 14px;")
+        header = QLabel(f"GeoPoint Mapper {version}", self)
+        header.setStyleSheet("font-weight: 700; font-size: 18px;")
         layout.addWidget(header)
 
         browser = QTextBrowser(self)
         browser.setOpenExternalLinks(True)
-        body = (info.notes or "").strip() or info.html_url
-        browser.setMarkdown(body) if hasattr(browser, "setMarkdown") else browser.setPlainText(body)
+        browser.document().setDocumentMargin(14)
+        browser.setMarkdown(body)
         layout.addWidget(browser, 1)
 
         footer = QHBoxLayout()
         btn_link = QPushButton("GitHub Releases", self)
-        btn_link.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(info.html_url or RELEASES_HTML_URL)))
+        btn_link.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(url)))
         footer.addWidget(btn_link)
         footer.addStretch(1)
         box = QDialogButtonBox(QDialogButtonBox.StandardButton.Close, self)
+        box.button(QDialogButtonBox.StandardButton.Close).setText(tr("common.close"))
         box.rejected.connect(self.reject)
         box.accepted.connect(self.accept)
         footer.addWidget(box)

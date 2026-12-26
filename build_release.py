@@ -491,6 +491,13 @@ def main() -> int:
         "artifacts": artifacts,
     }
 
+    notes_dir = PROJECT_ROOT / "src" / "rme_mapper" / "resources" / "notes"
+    manifest["release_notes"] = {
+        lang: path.read_text(encoding="utf-8").strip()
+        for lang in ("ru", "en")
+        if (path := notes_dir / f"{app_version}.{lang}.md").is_file()
+    }
+
     manifest_file = PROJECT_ROOT / "release" / "release_manifest.json"
     with open(manifest_file, "w", encoding="utf-8") as f:
         json.dump(manifest, f, indent=2, ensure_ascii=False)

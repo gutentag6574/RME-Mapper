@@ -1338,6 +1338,7 @@ TRANSLATIONS_EN: dict[str, str] = {
     "updates.btn_cancel": "Cancel",
     "updates.btn_retry": "Retry",
     "updates.btn_release_notes": "Release Notes",
+    "updates.available_notes": "Changes in the update",
     "updates.btn_install_restart": "Install & Restart",
     "updates.btn_open_downloads": "Open Archive Folder",
     "updates.downloading": "Downloading update... {percent}% ({received} / {total})",
