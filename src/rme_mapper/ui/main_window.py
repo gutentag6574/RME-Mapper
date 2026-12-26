@@ -26,7 +26,6 @@ from PySide6.QtWidgets import (
     QSplitter,
     QStatusBar,
     QToolButton,
-    QStyle,
     QToolBar,
     QTabWidget,
     QVBoxLayout,
@@ -64,6 +63,7 @@ from rme_mapper.ui.panels.properties_panel import (
 )
 from rme_mapper.ui.custom_title_bar import CustomTitleBar, ElidedTitle, Win32FramelessHelper
 from rme_mapper.ui.icon_factory import render_toolbar_icon
+from rme_mapper.ui.map_menu import show_map_menu
 from rme_mapper.ui.theme_manager import get_theme_manager
 from rme_mapper.ui.update_controller import UpdateController, UpdateNotificationBanner
 from rme_mapper.services.update_service import should_run_auto_check
@@ -284,12 +284,14 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
         self.point_controller.undo_manager.add_on_state_changed(self._update_undo_redo_actions)
         self.map_canvas.add_point_mode_cancelled.connect(lambda: self.add_pt_map_action.setChecked(False))
         self.map_canvas.map_point_clicked.connect(lambda mx, my: self.add_pt_map_action.setChecked(False))
+        self.map_canvas.map_context_requested.connect(lambda pos: show_map_menu(self, pos))
         self.add_pt_map_action.toggled.connect(lambda *_: self._update_active_mode_indicator())
         if hasattr(self, "move_pt_action"):
             self.move_pt_action.toggled.connect(lambda *_: self._update_active_mode_indicator())
         self.measure_distance_action.toggled.connect(lambda *_: self._update_active_mode_indicator())
         self.measure_area_action.toggled.connect(lambda *_: self._update_active_mode_indicator())
         self.map_canvas.measurement_cancelled.connect(lambda *_: self._update_active_mode_indicator())
+        self.map_canvas.map_point_clicked.connect(lambda *_: self._update_active_mode_indicator())
         self.map_canvas.move_point_mode_cancelled.connect(lambda *_: self._update_active_mode_indicator())
         self.points_panel.selection_changed.connect(self._on_selection_changed_for_actions)
 
@@ -396,6 +398,8 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
         self.save_as_action.triggered.connect(self.save_project_as)
         self.file_menu.addAction(self.save_as_action)
 
+        self.bundle_action = self.file_menu.addAction(tr("ux.bundle"))
+        self.bundle_action.triggered.connect(self.package_project)
         self.file_menu.addSeparator()
 
         self.exit_action = QAction(self)
@@ -505,6 +509,7 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
         # Ctrl+M already opens a map; movement is a secondary action.
         self.move_pt_action.setShortcut(QKeySequence("Ctrl+Shift+V"))
         self.move_pt_action.triggered.connect(lambda: self.point_controller.start_move_point_mode())
+        self.move_pt_action.triggered.connect(self._update_active_mode_indicator)
         self.move_pt_action.setEnabled(False)
         self.coords_menu.addAction(self.move_pt_action)
 
@@ -725,22 +730,6 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
         self.main_toolbar.setIconSize(QSize(20, 20))
         self.main_toolbar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
 
-        # Системные иконки для действий панели инструментов
-        style = self.style()
-        if style:
-            self.open_map_action.setIcon(style.standardIcon(QStyle.StandardPixmap.SP_DirOpenIcon))
-            self.open_action.setIcon(style.standardIcon(QStyle.StandardPixmap.SP_DialogOpenButton))
-            self.save_action.setIcon(style.standardIcon(QStyle.StandardPixmap.SP_DialogSaveButton))
-            self.undo_action.setIcon(style.standardIcon(QStyle.StandardPixmap.SP_ArrowBack))
-            self.redo_action.setIcon(style.standardIcon(QStyle.StandardPixmap.SP_ArrowForward))
-            self.add_pt_action.setIcon(style.standardIcon(QStyle.StandardPixmap.SP_FileDialogNewFolder))
-            self.add_pt_map_action.setIcon(style.standardIcon(QStyle.StandardPixmap.SP_FileDialogDetailedView))
-            self.move_pt_action.setIcon(style.standardIcon(QStyle.StandardPixmap.SP_ArrowRight))
-            self.fit_map_action.setIcon(style.standardIcon(QStyle.StandardPixmap.SP_TitleBarMaxButton))
-            self.measure_distance_action.setIcon(style.standardIcon(QStyle.StandardPixmap.SP_FileDialogInfoView))
-            self.measure_area_action.setIcon(style.standardIcon(QStyle.StandardPixmap.SP_FileDialogContentsView))
-            self.export_map_image_action.setIcon(style.standardIcon(QStyle.StandardPixmap.SP_DialogSaveButton))
-
         # Добавление существующих действий в тулбар (без создания дубликатов)
         self.main_toolbar.addAction(self.open_map_action)
         self.online_menu_action = self.online_map_menu.menuAction()
@@ -835,7 +824,6 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
         self.workspace_splitter.setStretchFactor(1, 0)
 
         self.update_controller = UpdateController(self._settings_service, parent=self)
-        self.update_controller.check_finished.connect(self._on_update_check_finished_main)
         self.update_banner = UpdateNotificationBanner(self.update_controller, self, self)
         if self.center_panel.layout() is not None:
             self.center_panel.layout().insertWidget(0, self.update_banner)
@@ -2546,15 +2534,8 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
 
     def _refresh_toolbar_icons(self) -> None:
         """Обновить все иконки верхней панели в едином стиле под активную тему."""
-        try:
-            tm = get_theme_manager()
-            pal = tm.get_palette()
-            fg = pal.TEXT_PRIMARY
-            accent = pal.ACCENT
-        except Exception:
-            fg = "#1E293B"
-            accent = "#2563EB"
-
+        pal = get_theme_manager().get_palette()
+        fg, accent = pal.TEXT_PRIMARY, pal.ACCENT
         mapping = (
             ("open_map_action", "open_map"),
             ("online_menu_action", "globe"),
@@ -2569,17 +2550,20 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
             ("measure_area_action", "measure_area"),
             ("export_map_image_action", "export"),
             ("focus_map_action", "focus_map"),
-            ("preferences_action", "settings"),
         )
         for attr, icon_kind in mapping:
             act = getattr(self, attr, None)
             if act is not None:
-                act.setIcon(render_toolbar_icon(icon_kind, fg, accent, size=20))
+                # The same action can live in a toolbar and several menus.
+                # Menus use text, shortcuts and checkmarks only.
+                act.setIconVisibleInMenu(False)
+                color = accent if icon_kind == "add_point" else fg
+                act.setIcon(render_toolbar_icon(icon_kind, color, disabled=pal.TEXT_DISABLED))
         self.map_canvas.refresh_control_icons(accent)
         if hasattr(self, "clear_measure_button"):
             self.clear_measure_button.setIcon(render_toolbar_icon("clear", fg))
-            self.save_measurement_button.setIcon(render_toolbar_icon("save", fg))
-            self.navigate_icon.setIcon(render_toolbar_icon("search", accent))
+            self.save_measurement_button.setIcon(render_toolbar_icon("save", fg, disabled=pal.TEXT_DISABLED))
+            self.navigate_icon.setIcon(render_toolbar_icon("search", accent, size=16))
 
     def _apply_compact_toolbar_labels(self) -> None:
         """Установить лаконичные подписи кнопок тулбара без изменения текста в меню."""
@@ -2613,7 +2597,7 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
             return
         if getattr(self, "add_pt_map_action", None) and self.add_pt_map_action.isChecked():
             self.active_mode_label.setText(tr("toolbar.mode_add_point"))
-        elif getattr(self, "move_pt_action", None) and self.move_pt_action.isChecked():
+        elif self.map_canvas.interaction_mode == "move_point":
             self.active_mode_label.setText(tr("toolbar.mode_move_point"))
         elif getattr(self, "measure_distance_action", None) and self.measure_distance_action.isChecked():
             self.active_mode_label.setText(tr("toolbar.mode_measure_distance"))
@@ -2686,28 +2670,9 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
             self._open_recent_map(path_str)
 
     def _open_updates_in_settings(self) -> None:
-        self.open_preferences(section="updates")
-        if hasattr(self, "update_controller") and not self.update_controller.is_checking:
+        if not self.update_controller.is_downloading:
             self.update_controller.start_check(manual=True)
-
-    def _on_update_check_finished_main(self, result: Any, manual: bool) -> None:
-        """Обработка результата проверки обновлений на уровне главного окна."""
-        if not manual:
-            return
-        if getattr(result, "status", "") == "error":
-            # Если открыт SettingsDialog, он сам покажет ошибку с кнопкой 'Повторить'
-            active_modal = QApplication.activeModalWidget()
-            if active_modal is not None:
-                return
-            box = QMessageBox(self)
-            box.setIcon(QMessageBox.Icon.Warning)
-            box.setWindowTitle(tr("updates.retry_dialog_title"))
-            box.setText(tr("updates.error_prefix", message=result.error_message))
-            retry_btn = box.addButton(tr("updates.btn_retry"), QMessageBox.ButtonRole.AcceptRole)
-            box.addButton(QMessageBox.StandardButton.Close)
-            box.exec()
-            if box.clickedButton() == retry_btn:
-                self.update_controller.start_check(manual=True)
+        self.open_preferences(section="updates")
 
     def _maybe_schedule_startup_tasks(self) -> None:
         """Выполнить стартовые фоновые задачи один раз при первом показе окна."""
@@ -2730,7 +2695,12 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
         if os.environ.get("PYTEST_CURRENT_TEST") or os.environ.get("RME_DISABLE_AUTO_UPDATE_CHECK") or "--smoke-test" in sys.argv:
             return
         if should_run_auto_check(self._settings_service):
-            QTimer.singleShot(1800, lambda: self.update_controller.start_check(manual=False))
+            QTimer.singleShot(1800, self, self._start_pending_update_check)
+
+    def _start_pending_update_check(self) -> None:
+        controller = self.update_controller
+        if controller.last_check_result is None and not controller.is_downloading:
+            controller.start_check(manual=False)
 
     def sync_from_settings_dialog(self, dlg: Any) -> None:
         """Двусторонняя синхронизация всех изменений из единого SettingsDialog в MainWindow."""

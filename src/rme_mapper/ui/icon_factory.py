@@ -1,111 +1,56 @@
-"""Фабрика единых векторных иконок панели инструментов (HiDPI 2x, с учётом темы)."""
+"""One 24-unit outline grid for the application tools, independent of OS icons."""
 from __future__ import annotations
 
-import math
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
+from PySide6.QtSvg import QSvgRenderer
 
-from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap
+
+# All endpoints use round caps. Redo is the same curve as undo, reflected
+# around x=12, so the two arrows always have identical weight and alignment.
+_PATHS = {
+    "open_map": "M2 5 9 2.5 15 5 22 2.5V19L15 21.5 9 19 2 21.5Z M9 2.5V19 M15 5V21.5",
+    "open_project": "M2 6Q2 4 4 4H9L12 7H20Q22 7 22 9V18Q22 20 20 20H4Q2 20 2 18Z M2 10H22",
+    "globe": "M22 12A10 10 0 1 1 2 12A10 10 0 1 1 22 12Z M2 12H22 "
+             "M12 2C6 7 6 17 12 22C18 17 18 7 12 2Z",
+    "save": "M5 3H16L21 8V19Q21 21 19 21H5Q3 21 3 19V5Q3 3 5 3Z M8 3V9H15V3 M7 21V14H17V21",
+    "undo": "M9 3.5 3 9.5 9 15.5 M3 9.5H13C18.5 9.5 21 13 21 18.5V20",
+    "layers": "M2 7 12 2 22 7 12 12Z M2 12 12 17 22 12 M2 17 12 22 22 17",
+    "add_point": "M20 10C20 15.5 12 22 12 22S4 15.5 4 10A8 8 0 0 1 20 10Z M9 10H15 M12 7V13",
+    "fit_map": "M3 9V3H9 M15 3H21V9 M21 15V21H15 M9 21H3V15 M8 8H16V16H8Z",
+    "focus_map": "M3 9V3H9 M3 3 10 10 M15 3H21V9 M21 3 14 10 M21 15V21H15 M21 21 14 14 "
+                 "M9 21H3V15 M3 21 10 14",
+    "export": "M12 15V3 M6.5 8.5 12 3 17.5 8.5 M3 14V19Q3 21 5 21H19Q21 21 21 19V14",
+    "measure_distance": "M2 16 16 2 22 8 8 22Z M6 12 8.5 14.5 M10 8 12.5 10.5 M14 4 16.5 6.5",
+    "measure_area": "M5 3H9V7H5Z M17 6H21V10H17Z M15 17H19V21H15Z M2 15H6V19H2Z "
+                    "M9 5 17 7 M19 10 18 17 M15 19 6 17 M4 15 6 7",
+    "clear": "M3 6H21 M9 6V3H15V6 M5 6 6 19Q6 21 8 21H16Q18 21 18 19L19 6 M10 10V17 M14 10V17",
+    "search": "M17 10A7 7 0 1 1 3 10A7 7 0 1 1 17 10Z M15 15 21 21",
+    "zoom_in": "M4 12H20 M12 4V20",
+    "zoom_out": "M4 12H20",
+}
 
 
-def render_toolbar_icon(kind: str, color_hex: str, accent_hex: str = "#2563EB", size: int = 18) -> QIcon:
-    """Нарисовать чёткую векторную иконку в едином стиле."""
-    scale = 2
-    px = QPixmap(size * scale, size * scale)
-    px.fill(Qt.GlobalColor.transparent)
-    px.setDevicePixelRatio(float(scale))
-
-    p = QPainter(px)
-    p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-    p.scale(size / 18, size / 18)
-    fg = QColor(color_hex)
-    accent = QColor(accent_hex)
-    pen = QPen(fg, 1.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
-    p.setPen(pen)
-
-    if kind == "globe":
-        p.drawEllipse(QPointF(9, 9), 7, 7)
-        p.drawEllipse(QPointF(9, 9), 3, 7)
-        p.drawLine(2, 9, 16, 9)
-    elif kind == "layers":
-        p.drawPolygon([QPointF(2, 6), QPointF(9, 2), QPointF(16, 6), QPointF(9, 10)])
-        for y in (9, 12):
-            p.drawPolyline([QPointF(2, y), QPointF(9, y+4), QPointF(16, y)])
-    elif kind == "clear":
-        p.drawLine(3, 5, 15, 5)
-        p.drawLine(7, 2, 11, 2)
-        p.drawPolyline([QPointF(5, 5), QPointF(6, 15), QPointF(12, 15), QPointF(13, 5)])
-    elif kind == "search":
-        p.drawEllipse(QPointF(7.5, 7.5), 5, 5)
-        p.drawLine(11, 11, 16, 16)
-    elif kind == "open_map":
-        # Сложенная карта
-        p.drawPolygon([
-            QPointF(2.5, 4.5), QPointF(7.0, 2.8), QPointF(11.0, 4.5), QPointF(15.5, 2.8),
-            QPointF(15.5, 13.5), QPointF(11.0, 15.2), QPointF(7.0, 13.5), QPointF(2.5, 15.2),
-        ])
-        p.drawLine(QPointF(7.0, 2.8), QPointF(7.0, 13.5))
-        p.drawLine(QPointF(11.0, 4.5), QPointF(11.0, 15.2))
-    elif kind == "open_project":
-        p.drawPolygon([
-            QPointF(2.5, 4.0), QPointF(7.0, 4.0), QPointF(8.6, 5.8),
-            QPointF(15.5, 5.8), QPointF(15.5, 14.5), QPointF(2.5, 14.5),
-        ])
-    elif kind == "save":
-        p.drawRoundedRect(QRectF(3.0, 3.0, 12.0, 12.0), 1.5, 1.5)
-        p.drawRect(QRectF(5.5, 3.0, 7.0, 4.2))
-        p.drawRect(QRectF(5.5, 10.0, 7.0, 5.0))
-    elif kind == "undo":
-        p.drawArc(QRectF(4.0, 6.0, 10.0, 8.0), 0, 180 * 16)
-        p.drawLine(QPointF(4.0, 10.0), QPointF(4.0, 5.5))
-        p.drawLine(QPointF(4.0, 10.0), QPointF(7.5, 8.0))
-        p.drawLine(QPointF(4.0, 10.0), QPointF(1.5, 7.5))
-    elif kind == "redo":
-        p.drawArc(QRectF(4.0, 6.0, 10.0, 8.0), 0, 180 * 16)
-        p.drawLine(QPointF(14.0, 10.0), QPointF(14.0, 5.5))
-        p.drawLine(QPointF(14.0, 10.0), QPointF(10.5, 8.0))
-        p.drawLine(QPointF(14.0, 10.0), QPointF(16.5, 7.5))
-    elif kind == "add_point":
-        p.setPen(QPen(accent, 1.7, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
-        p.drawEllipse(QPointF(9.0, 7.2), 3.6, 3.6)
-        p.drawLine(QPointF(9.0, 10.8), QPointF(9.0, 15.5))
-        p.drawLine(QPointF(9.0, 5.4), QPointF(9.0, 9.0))
-        p.drawLine(QPointF(7.2, 7.2), QPointF(10.8, 7.2))
-    elif kind == "fit_map":
-        p.drawLine(QPointF(3.0, 6.5), QPointF(3.0, 3.0))
-        p.drawLine(QPointF(3.0, 3.0), QPointF(6.5, 3.0))
-        p.drawLine(QPointF(11.5, 3.0), QPointF(15.0, 3.0))
-        p.drawLine(QPointF(15.0, 3.0), QPointF(15.0, 6.5))
-        p.drawLine(QPointF(3.0, 11.5), QPointF(3.0, 15.0))
-        p.drawLine(QPointF(3.0, 15.0), QPointF(6.5, 15.0))
-        p.drawLine(QPointF(11.5, 15.0), QPointF(15.0, 15.0))
-        p.drawLine(QPointF(15.0, 15.0), QPointF(15.0, 11.5))
-    elif kind == "measure_distance":
-        p.drawLine(QPointF(3.0, 14.5), QPointF(15.0, 3.5))
-        p.drawEllipse(QPointF(3.2, 14.3), 1.6, 1.6)
-        p.drawEllipse(QPointF(14.8, 3.7), 1.6, 1.6)
-        p.drawLine(QPointF(7.0, 10.8), QPointF(8.4, 12.2))
-        p.drawLine(QPointF(10.5, 7.6), QPointF(11.9, 9.0))
-    elif kind == "measure_area":
-        p.drawPolygon([QPointF(3.5, 13.5), QPointF(5.5, 4.0), QPointF(14.5, 5.5), QPointF(13.0, 14.5)])
-    elif kind == "export":
-        p.drawRoundedRect(QRectF(3.0, 8.5, 12.0, 6.5), 1.5, 1.5)
-        p.drawLine(QPointF(9.0, 11.5), QPointF(9.0, 3.0))
-        p.drawLine(QPointF(6.0, 6.0), QPointF(9.0, 3.0))
-        p.drawLine(QPointF(12.0, 6.0), QPointF(9.0, 3.0))
-    elif kind == "focus_map":
-        p.drawRect(QRectF(3.0, 3.0, 12.0, 12.0))
-        p.drawRect(QRectF(6.0, 5.0, 6.0, 8.0))
-    elif kind == "settings":
-        cx, cy = 9.0, 9.0
-        p.drawEllipse(QPointF(cx, cy), 2.8, 2.8)
-        p.drawEllipse(QPointF(cx, cy), 5.6, 5.6)
-        for i in range(8):
-            ang = i * math.pi / 4.0
-            x1 = cx + 5.6 * math.cos(ang)
-            y1 = cy + 5.6 * math.sin(ang)
-            x2 = cx + 7.2 * math.cos(ang)
-            y2 = cy + 7.2 * math.sin(ang)
-            p.drawLine(QPointF(x1, y1), QPointF(x2, y2))
-
-    p.end()
-    return QIcon(px)
+def render_toolbar_icon(kind: str, color_hex: str, *, size: int = 20, disabled: str | None = None) -> QIcon:
+    """Rasterize each state at native sizes, including fractional Windows scaling."""
+    path = _PATHS["undo" if kind == "redo" else kind]
+    mirror = ' transform="translate(24 0) scale(-1 1)"' if kind == "redo" else ""
+    icon = QIcon()
+    for mode, color in ((QIcon.Mode.Normal, color_hex), (QIcon.Mode.Disabled, disabled)):
+        if not color:
+            continue
+        svg = (
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+            f'<path d="{path}"{mirror} fill="none" stroke="{QColor(color).name()}" '
+            'stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+        )
+        renderer = QSvgRenderer(svg.encode("ascii"))
+        for scale in (1, 1.25, 1.5, 2):
+            pixels = round(size * scale)
+            pixmap = QPixmap(pixels, pixels)
+            pixmap.fill(Qt.GlobalColor.transparent)
+            with QPainter(pixmap) as painter:
+                renderer.render(painter)
+            pixmap.setDevicePixelRatio(pixels / size)
+            icon.addPixmap(pixmap, mode)
+    return icon

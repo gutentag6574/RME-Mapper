@@ -104,6 +104,7 @@ class PointController(QObject):
         self._map_canvas.map_point_clicked.connect(self.on_map_point_clicked)
         self._map_canvas.add_point_mode_cancelled.connect(self.cancel_add_point_on_map_mode)
         self._map_canvas.point_moved.connect(self.on_point_moved_on_canvas)
+        self._map_canvas.marker_double_clicked.connect(self.edit_marker)
         self._map_canvas.move_point_mode_cancelled.connect(self.cancel_move_point_mode)
 
     @property
@@ -337,6 +338,14 @@ class PointController(QObject):
             ]
         return pids
 
+    def edit_marker(self, point_id: str) -> None:
+        """Edit only the marker under the cursor, regardless of earlier selection."""
+        if self._point_service.get_point(point_id) is None:
+            return
+        self._points_panel.select_point_ids([point_id])
+        if self._get_selected_point_ids() == [point_id]:
+            self.edit_point_workflow()
+
     def edit_point_workflow(self) -> None:
         """Сценарий редактирования выбранной пользовательской точки."""
         selected_ids = self._get_selected_point_ids()
@@ -543,18 +552,23 @@ class PointController(QObject):
     def on_map_point_clicked(self, map_x: float, map_y: float) -> None:
         """Обработка клика ЛКМ по карте: пересчет координат в WGS84 и открытие диалога."""
         self.cancel_add_point_on_map_mode()
-        active_crs = self._get_active_crs()
-        try:
-            lon_deg, lat_deg = CoordinateService.transform_xy(
-                map_x, map_y,
-                source_crs=active_crs,
-                target_crs="OGC:CRS84",
-            )
-        except Exception as e:
-            logger.warning("Ошибка трансформации координат клика по карте: %s", e)
-            return
+        location = self.coordinates_at(map_x, map_y)
+        if location is not None:
+            lat, lon = location
+            self.add_point_workflow(initial_lat=lat, initial_lon=lon)
 
-        self.add_point_workflow(initial_lat=lat_deg, initial_lon=lon_deg)
+    def coordinates_at(self, map_x: float, map_y: float) -> tuple[float, float] | None:
+        """Return latitude and longitude for a map location, or reject invalid projections."""
+        try:
+            lon, lat = CoordinateService.transform_xy(
+                map_x, map_y, source_crs=self._get_active_crs(), target_crs="OGC:CRS84",
+            )
+            if -90 <= lat <= 90 and -180 <= lon <= 180:
+                return lat, lon
+        except (TypeError, ValueError, RuntimeError, ProjError) as exc:
+            logger.warning("Ошибка преобразования координат: %s", exc)
+        self._set_status(tr("map_context.invalid"), 3000)
+        return None
 
     # -------------------------------------------------------------------------
     # Перемещение точки на холсте
@@ -586,17 +600,11 @@ class PointController(QObject):
         if not pt:
             return
 
-        active_crs = self._get_active_crs()
-        try:
-            lon, lat = CoordinateService.transform_xy(
-                final_x,
-                final_y,
-                source_crs=active_crs,
-                target_crs="OGC:CRS84",
-            )
-        except Exception as e:
-            logger.warning("Ошибка трансформации координат после перемещения точки: %s", e)
+        location = self.coordinates_at(final_x, final_y)
+        if location is None:
+            self._render_point_on_canvas(pt, is_update=True)
             return
+        lat, lon = location
 
         before_pt = copy.deepcopy(pt)
         after_pt = copy.deepcopy(pt)
@@ -722,13 +730,16 @@ class PointController(QObject):
 
     def copy_coordinates_dd(self, point: MapPoint) -> str:
         """Форматирование координат точки в формате DD."""
+        return self.copy_location(point.latitude, point.longitude)
+
+    def copy_location(self, latitude: float, longitude: float) -> str:
         if self._settings_service is None:
             from rme_mapper.services.app_settings_service import AppSettingsService
             self._settings_service = AppSettingsService()
         settings = self._settings_service
         precision = settings.get_integer("coordinates/precision", 6, 0, 10)
         separator = settings._get_str("coordinates/separator", ", ")
-        text = f"{point.latitude:.{precision}f}{separator}{point.longitude:.{precision}f}"
+        text = f"{latitude:.{precision}f}{separator}{longitude:.{precision}f}"
         QApplication.clipboard().setText(text)
         self._set_status(tr("status.coords_copied"), 2000)
         return text

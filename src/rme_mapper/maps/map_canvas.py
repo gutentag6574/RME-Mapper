@@ -11,7 +11,7 @@ from typing import Any
 import numpy as np
 import geopandas as gpd
 from pyproj.exceptions import ProjError
-from PySide6.QtCore import QSize, QPointF, QRectF, Qt, Signal, QTimer
+from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, QSize, Qt, Signal, QTimer
 from PySide6.QtGui import (
     QBrush,
     QColor,
@@ -28,6 +28,7 @@ from PySide6.QtGui import (
     QWheelEvent,
 )
 from PySide6.QtWidgets import (
+    QApplication,
     QFrame,
     QScrollArea,
     QSizePolicy,
@@ -103,6 +104,8 @@ class MapCanvas(QGraphicsView):
     cursor_position_changed = Signal(float, float)
     cursor_left = Signal()
     map_point_clicked = Signal(float, float)
+    map_context_requested = Signal(QPoint)
+    marker_double_clicked = Signal(str)
     add_point_mode_cancelled = Signal()
     point_moved = Signal(str, float, float, float, float)  # point_id, final_map_x, final_map_y, start_map_x, start_map_y
     move_point_mode_cancelled = Signal()
@@ -126,6 +129,7 @@ class MapCanvas(QGraphicsView):
         self._initial_fit_done = False
         self._pending_extent = None
         self._interaction_mode = "navigation"
+        self._context_pending = False
 
         # Охват административной границы РМЭ (базовый охват для fit_to_view)
         self._boundary_bounds: QRectF | None = None
@@ -152,7 +156,8 @@ class MapCanvas(QGraphicsView):
         self._is_dragging_point: bool = False
         self._drag_point_id: str | None = None
         self._drag_start_scene_pos: QPointF | None = None
-        self._drag_start_map_coords: tuple[float, float] = (0.0, 0.0)
+        self._drag_press_pos = QPoint()
+        self._drag_threshold_passed = False
 
         # Глобальные флаги видимости точек и зон, а также видимость групп
         self._show_points_visible = True
@@ -230,7 +235,7 @@ class MapCanvas(QGraphicsView):
             self.viewport().setMouseTracking(True)
 
     def mouseMoveEvent(self, event: Any) -> None:
-        """Отслеживание перемещения курсора мыши и перетаскивание точки в режиме move_point."""
+        """Отслеживание курсора и перетаскивание маркера."""
         pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
         scene_pt = self.mapToScene(pos)
         map_x = scene_pt.x()
@@ -253,28 +258,97 @@ class MapCanvas(QGraphicsView):
             event.accept()
             return
 
-        if self._is_dragging_point and self._drag_point_id:
-            item = self._user_point_items.get(self._drag_point_id)
-            pt = self._points_data.get(self._drag_point_id)
-            if item and pt:
-                item.setPos(scene_pt)
-                # Перемещаем подпись
-                lbl = self._user_label_items.get(self._drag_point_id)
-                if lbl and lbl.isVisible():
-                    half = pt.size / 2.0
-                    gap = 4.0
-                    lbl.setPos(scene_pt.x() + half + gap, scene_pt.y() - half)
-                # Перемещаем гало выделения
-                halo = self._selection_halo_items.get(self._drag_point_id)
-                if halo:
-                    halo.setPos(scene_pt)
+        if self._is_dragging_point:
+            self._preview_point_drag(pos)
             event.accept()
             return
 
         super().mouseMoveEvent(event)
 
+    def _position_dragged_marker(self, pid: str, position: QPointF) -> None:
+        marker = self._user_point_items[pid]
+        offset = position - marker.pos()
+        marker.setPos(position)
+        # Keep the existing label placement and preview the radius without
+        # rebuilding its geodesic polygon on every mouse move.
+        for items in (self._user_label_items, self._selection_halo_items, self._user_zone_items):
+            item = items.get(pid)
+            if item is not None:
+                item.setPos(item.pos() + offset)
+
+    def _preview_point_drag(self, pos: QPoint) -> None:
+        pid = self._drag_point_id
+        if pid is None or self._drag_start_scene_pos is None:
+            return
+        if not self._drag_threshold_passed:
+            if (pos - self._drag_press_pos).manhattanLength() < QApplication.startDragDistance():
+                return
+            self._drag_threshold_passed = True
+            self.viewport().setCursor(Qt.CursorShape.ClosedHandCursor)
+        # Preserve the grab offset even when pressing at the edge of a marker.
+        delta = self.mapToScene(pos) - self.mapToScene(self._drag_press_pos)
+        self._position_dragged_marker(pid, self._drag_start_scene_pos + delta)
+
+    def _end_point_drag(self, *, commit: bool = False) -> None:
+        pid, start = self._drag_point_id, self._drag_start_scene_pos
+        if pid is None or start is None:
+            return
+        self._is_dragging_point = False
+        self._drag_point_id = None
+        self._drag_start_scene_pos = None
+        moved = self._drag_threshold_passed
+        self._drag_threshold_passed = False
+        self.viewport().setCursor(Qt.CursorShape.OpenHandCursor if self._interaction_mode == "navigation"
+                                  else Qt.CursorShape.ArrowCursor)
+        if not moved or pid not in self._user_point_items:
+            return
+        final = self._user_point_items[pid].pos()
+        if not commit or final == start:
+            self._position_dragged_marker(pid, start)
+            return
+        self.point_moved.emit(pid, final.x(), -final.y(), start.x(), -start.y())
+
+    def focusOutEvent(self, event) -> None:
+        if self._is_dragging_point:
+            self._end_point_drag()
+        super().focusOutEvent(event)
+
+    def marker_position(self, point_id: str) -> QPointF:
+        return self._user_point_items[point_id].scenePos()
+
+    def marker_at(self, pos: QPoint) -> str | None:
+        """Hit-test visible markers in viewport pixels, even on projected maps."""
+        candidates = self.items(QRect(pos.x() - 3, pos.y() - 3, 7, 7))
+        nearest = None
+        best = math.inf
+        for item in candidates:
+            pid = item.data(0)
+            if not isinstance(pid, str) or self._user_point_items.get(pid) is not item:
+                continue
+            delta = self.viewportTransform().map(item.pos()) - QPointF(pos)
+            distance = delta.x() ** 2 + delta.y() ** 2
+            if distance < best:
+                nearest, best = pid, distance
+        return nearest
+
     def mousePressEvent(self, event: Any) -> None:
         """Обработка клика мыши: выбор точки, создание точки, измерение или начало перемещения."""
+        # A measurement can finish on press and reset the mode before release.
+        # Remember the original gesture to avoid opening a menu over the result.
+        self._context_pending = False
+        if event.button() == Qt.MouseButton.RightButton:
+            if not self._is_dragging_point and not self._is_middle_panning and not (
+                event.buttons() & Qt.MouseButton.LeftButton
+            ):
+                if self._interaction_mode in ("measure_distance", "measure_area"):
+                    min_pts = 2 if self._interaction_mode == "measure_distance" else 3
+                    if len(self._measure_points) >= min_pts:
+                        self._finish_measurement()
+                else:
+                    self._context_pending = True
+            event.accept()
+            return
+
         # Обработка панорамирования средней кнопкой мыши
         if event.button() == Qt.MouseButton.MiddleButton:
             self._is_middle_panning = True
@@ -294,12 +368,6 @@ class MapCanvas(QGraphicsView):
                 self._update_measure_preview()
                 event.accept()
                 return
-            elif event.button() == Qt.MouseButton.RightButton:
-                min_pts = 2 if self._interaction_mode == "measure_distance" else 3
-                if len(self._measure_points) >= min_pts:
-                    self._finish_measurement()
-                    event.accept()
-                    return
 
         if self._interaction_mode == "add_point" and event.button() == Qt.MouseButton.LeftButton:
             pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
@@ -310,52 +378,35 @@ class MapCanvas(QGraphicsView):
             event.accept()
             return
 
-        if self._interaction_mode == "move_point" and event.button() == Qt.MouseButton.LeftButton:
+        if self._interaction_mode in ("navigation", "move_point") and event.button() == Qt.MouseButton.LeftButton:
             pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
-            scene_pt = self.mapToScene(pos)
-
-            # Проверяем клик по маркеру выбранной точки (или любой видимой), если выделено не более 1 точки
-            target_pid = None
-            if len(self._selected_point_ids) <= 1:
-                for pid in self._selected_point_ids:
-                    item = self._user_point_items.get(pid)
-                    pt = self._points_data.get(pid)
-                    if item and pt and pt.visible and item.isVisible():
-                        dist = math.hypot(scene_pt.x() - item.pos().x(), scene_pt.y() - item.pos().y())
-                        if dist <= max(pt.size / 2.0, 10.0):
-                            target_pid = pid
-                            break
-
-                # Если выбранная точка не найдена под курсором, проверяем другие точки
-                if target_pid is None:
-                    for pid, item in self._user_point_items.items():
-                        pt = self._points_data.get(pid)
-                        if pt and pt.visible and item.isVisible():
-                            dist = math.hypot(scene_pt.x() - item.pos().x(), scene_pt.y() - item.pos().y())
-                            if dist <= max(pt.size / 2.0, 10.0):
-                                target_pid = pid
-                                break
-
+            # Direct dragging targets only the hit marker. Keep the explicit
+            # move tool's existing guard against moving a group selection.
+            direct = self._interaction_mode == "navigation"
+            target_pid = self.marker_at(pos) if direct or len(self._selected_point_ids) <= 1 else None
             if target_pid is not None:
                 item = self._user_point_items[target_pid]
                 self._is_dragging_point = True
                 self._drag_point_id = target_pid
-                self._drag_start_scene_pos = QPointF(item.pos().x(), item.pos().y())
-                self._drag_start_map_coords = (item.pos().x(), -item.pos().y())
-                if self.viewport():
-                    self.viewport().setCursor(Qt.CursorShape.ClosedHandCursor)
+                self._drag_start_scene_pos = item.pos()
+                self._drag_press_pos = pos
+                self._drag_threshold_passed = False
                 event.accept()
                 return
-            else:
-                # Клик в пустое место: обычная навигация (pan)
+            if not direct:
                 self.setDragMode(QGraphicsView.DragMode.ScrollHandDrag)
-                super().mousePressEvent(event)
-                return
 
         super().mousePressEvent(event)
 
     def mouseDoubleClickEvent(self, event: Any) -> None:
-        """Двойной клик мыши: завершение измерения расстояния или площади."""
+        """Открыть редактор маркера или завершить активное измерение."""
+        if event.button() == Qt.MouseButton.LeftButton and self._interaction_mode in ("navigation", "move_point"):
+            self._end_point_drag()
+            pid = self.marker_at(event.position().toPoint())
+            if pid is not None:
+                event.accept()
+                self.marker_double_clicked.emit(pid)
+                return
         if self._interaction_mode in ("measure_distance", "measure_area") and event.button() == Qt.MouseButton.LeftButton:
             self._finish_measurement()
             event.accept()
@@ -364,6 +415,14 @@ class MapCanvas(QGraphicsView):
 
     def mouseReleaseEvent(self, event: Any) -> None:
         """Завершение перетаскивания точки, панорамирования или навигации."""
+        if event.button() == Qt.MouseButton.RightButton:
+            pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+            pending, self._context_pending = self._context_pending, False
+            if pending and self.viewport().rect().contains(pos):
+                self.map_context_requested.emit(pos)
+            event.accept()
+            return
+
         if self._is_middle_panning and event.button() == Qt.MouseButton.MiddleButton:
             self._is_middle_panning = False
             self._middle_pan_last_pos = None
@@ -375,29 +434,13 @@ class MapCanvas(QGraphicsView):
             event.accept()
             return
 
-        if self._is_dragging_point and self._drag_point_id:
-            self._is_dragging_point = False
-            pid = self._drag_point_id
-            self._drag_point_id = None
-            if self.viewport():
-                self.viewport().setCursor(Qt.CursorShape.ArrowCursor)
-
-            item = self._user_point_items.get(pid)
-            if item and self._drag_start_scene_pos is not None:
-                final_scene_pos = item.pos()
-                start_x, start_y = self._drag_start_map_coords
-                final_x, final_y = final_scene_pos.x(), -final_scene_pos.y()
-                dist = math.hypot(
-                    final_scene_pos.x() - self._drag_start_scene_pos.x(),
-                    final_scene_pos.y() - self._drag_start_scene_pos.y(),
-                )
-                if dist > 1e-4:
-                    self.point_moved.emit(pid, final_x, final_y, start_x, start_y)
-                else:
-                    item.setPos(self._drag_start_scene_pos)
-            self._drag_start_scene_pos = None
-            if self._interaction_mode == "move_point":
-                self.setDragMode(QGraphicsView.DragMode.NoDrag)
+        if self._is_dragging_point and event.button() == Qt.MouseButton.LeftButton:
+            pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+            if self.viewport().rect().contains(pos):
+                self._preview_point_drag(pos)
+                self._end_point_drag(commit=True)
+            else:
+                self._end_point_drag()
             event.accept()
             return
 
@@ -416,28 +459,8 @@ class MapCanvas(QGraphicsView):
                 event.accept()
                 return
 
-            if self._is_dragging_point and self._drag_point_id and self._drag_start_scene_pos:
-                item = self._user_point_items.get(self._drag_point_id)
-                if item:
-                    item.setPos(self._drag_start_scene_pos)
-                    pt = self._points_data.get(self._drag_point_id)
-                    if pt:
-                        lbl = self._user_label_items.get(self._drag_point_id)
-                        if lbl:
-                            half = pt.size / 2.0
-                            gap = 4.0
-                            lbl.setPos(
-                                self._drag_start_scene_pos.x() + half + gap,
-                                self._drag_start_scene_pos.y() - half,
-                            )
-                        halo = self._selection_halo_items.get(self._drag_point_id)
-                        if halo:
-                            halo.setPos(self._drag_start_scene_pos)
-                self._is_dragging_point = False
-                self._drag_point_id = None
-                self._drag_start_scene_pos = None
-                if self.viewport():
-                    self.viewport().setCursor(Qt.CursorShape.ArrowCursor)
+            if self._is_dragging_point:
+                self._end_point_drag()
                 self.move_point_mode_cancelled.emit()
                 event.accept()
                 return
@@ -463,6 +486,7 @@ class MapCanvas(QGraphicsView):
 
     def set_interaction_mode(self, mode: str) -> None:
         """Установка режима взаимодействия с холстом."""
+        self._end_point_drag()
         old_mode = self._interaction_mode
         self._interaction_mode = mode
 
@@ -816,6 +840,11 @@ class MapCanvas(QGraphicsView):
         """Запуск режима измерения ('measure_distance' или 'measure_area')."""
         self.set_interaction_mode(mode)
 
+    def begin_measurement_at(self, map_x: float, map_y: float) -> None:
+        if self._interaction_mode in ("measure_distance", "measure_area"):
+            self._measure_temp_pos = None
+            self._add_measurement_vertex((map_x, -map_y))
+
     def _add_measurement_vertex(self, scene_pos: QPointF | tuple[float, float]) -> None:
         """Добавление вершины измерения в координатах сцены (вспомогательный метод)."""
         if isinstance(scene_pos, QPointF):
@@ -1026,12 +1055,13 @@ class MapCanvas(QGraphicsView):
         zoom_layout = QVBoxLayout(self.zoom_controls)
         zoom_layout.setContentsMargins(3, 3, 3, 3)
         zoom_layout.setSpacing(1)
-        self.btn_zoom_in = QPushButton("+")
-        self.btn_zoom_out = QPushButton("−")
+        self.btn_zoom_in = QPushButton()
+        self.btn_zoom_out = QPushButton()
         self.btn_fit = QPushButton()
         self.btn_fit.setObjectName("btnFitMap")
         for button in (self.btn_zoom_in, self.btn_zoom_out, self.btn_fit):
             button.setFixedSize(32, 32)
+            button.setIconSize(QSize(20, 20))
             button.setCursor(Qt.CursorShape.PointingHandCursor)
             zoom_layout.addWidget(button)
         self.btn_zoom_in.clicked.connect(lambda: self._zoom_centered(self.ZOOM_IN_FACTOR))
@@ -1117,6 +1147,8 @@ class MapCanvas(QGraphicsView):
         self.btn_open_project.setIcon(render_toolbar_icon("open_project", accent, size=22))
         self.btn_online.setIcon(render_toolbar_icon("globe", accent, size=22))
         self.btn_fit.setIcon(render_toolbar_icon("fit_map", accent))
+        self.btn_zoom_in.setIcon(render_toolbar_icon("zoom_in", accent))
+        self.btn_zoom_out.setIcon(render_toolbar_icon("zoom_out", accent))
 
     def set_recent_files(self, entries: list[dict[str, str]]) -> None:
         """Обновить список недавних файлов на экране пустого состояния."""
@@ -1139,7 +1171,7 @@ class MapCanvas(QGraphicsView):
             path_str = str(entry.get("path") or "")
             label = str(entry.get("label") or Path(path_str).name)
             btn = QPushButton(self.recent_files_box)
-            btn.setIcon(render_toolbar_icon("open_project" if kind == "project" else "open_map", "#659592"))
+            btn.setIcon(render_toolbar_icon("open_project" if kind == "project" else "open_map", "#659592", size=16))
             btn.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
             btn.setText(btn.fontMetrics().elidedText(label, Qt.TextElideMode.ElideMiddle, 282).replace("&", "&&"))
             btn.setObjectName("recentFileLink")
@@ -1588,6 +1620,7 @@ class MapCanvas(QGraphicsView):
         item.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIgnoresTransformations, True)
         # Пользовательские точки располагаются поверх всех слоев
         item.setZValue(100.0)
+        item.setData(0, point.id)
 
         # Преобразование координат сцены: scene_x = map_x, scene_y = -map_y
         item.setPos(px, -py)
@@ -1636,6 +1669,7 @@ class MapCanvas(QGraphicsView):
 
                     item.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIgnoresTransformations, True)
                     item.setZValue(100.0)
+                    item.setData(0, point.id)
                     item.setPos(px, -py)
                     item.setVisible(point.visible and self._show_points_visible and self.is_group_visible(point.group_id))
 
@@ -1805,6 +1839,7 @@ class MapCanvas(QGraphicsView):
         item = self._user_zone_items.get(point.id)
         if item is not None and isinstance(item, QGraphicsPathItem):
             item.setPath(path)
+            item.setPos(0, 0)  # The updated path already uses absolute map coordinates.
             item.setBrush(brush)
             item.setPen(pen)
             item.setVisible(point.visible and self._show_zones_visible and self.is_group_visible(point.group_id))
@@ -1838,6 +1873,8 @@ class MapCanvas(QGraphicsView):
 
     def remove_user_point(self, point_id: str) -> None:
         """Удаление пользовательской точки, ее зоны и подписи с карты."""
+        if point_id == self._drag_point_id:
+            self._end_point_drag()
         self._points_data.pop(point_id, None)
         if point_id in self._selection_halo_items:
             h = self._selection_halo_items.pop(point_id)
@@ -1862,6 +1899,7 @@ class MapCanvas(QGraphicsView):
 
     def clear_user_points(self) -> None:
         """Удаление всех пользовательских точек, зон и подписей с карты."""
+        self._end_point_drag()
         self.setUpdatesEnabled(False)
         try:
             self._points_data.clear()
@@ -2478,6 +2516,9 @@ class MapCanvas(QGraphicsView):
         logger.warning("Холст переведен в режим ошибки: %s", message)
 
     def wheelEvent(self, event: QWheelEvent) -> None:
+        if self._is_dragging_point:
+            event.accept()
+            return
         delta = event.angleDelta().y()
         if delta == 0:
             return

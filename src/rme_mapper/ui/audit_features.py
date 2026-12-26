@@ -4,9 +4,9 @@ import json
 import math
 import re
 import pyproj
-from PySide6.QtCore import QUrl, Qt
-from PySide6.QtGui import QDesktopServices, QPainter
-from PySide6.QtWidgets import QWidget, QHBoxLayout, QPushButton, QLineEdit, QComboBox, QDialog, QMessageBox, QToolButton, QStyle, QListWidget, QListWidgetItem,QVBoxLayout
+from PySide6.QtCore import QSize, QUrl, Qt
+from PySide6.QtGui import QDesktopServices, QIcon, QPainter
+from PySide6.QtWidgets import QWidget, QHBoxLayout, QPushButton, QLineEdit, QComboBox, QDialog, QMessageBox, QToolButton, QListWidget, QListWidgetItem,QVBoxLayout
 from rme_mapper.i18n import tr
 
 
@@ -32,7 +32,7 @@ class AuditFeaturesMixin:
         row.addWidget(self.map_title_label)
         self.navigate_edit=QLineEdit()
         self.navigate_icon = self.navigate_edit.addAction(
-            self.style().standardIcon(QStyle.StandardPixmap.SP_FileDialogContentsView),
+            QIcon(),
             QLineEdit.ActionPosition.LeadingPosition,
         )
         self.navigate_icon.triggered.connect(self.navigate_to_input)
@@ -58,17 +58,17 @@ class AuditFeaturesMixin:
             bar.addWidget(button)
             self.measure_buttons.append((button,action))
         clear=QToolButton()
-        clear.setIcon(self.style().standardIcon(QStyle.StandardPixmap.SP_DialogResetButton))
         clear.setToolTip(tr("audit.clear_measurements"))
         clear.clicked.connect(self.map_canvas.clear_measurements)
         self.clear_measure_button=clear
         bar.addWidget(clear)
         self.save_measurement_button=QToolButton()
-        self.save_measurement_button.setIcon(self.style().standardIcon(QStyle.StandardPixmap.SP_DialogSaveButton))
         self.save_measurement_button.setToolTip(tr("audit.save_measurement"))
         self.save_measurement_button.setEnabled(False)
         self.save_measurement_button.clicked.connect(self.save_last_measurement)
         bar.addWidget(self.save_measurement_button)
+        for tool in self.measure_bar.findChildren(QToolButton):
+            tool.setIconSize(QSize(20, 20))
         self.map_canvas._measurement_toolbar=self.measure_bar
         self.measure_bar.adjustSize()
         self.measure_bar.move(max(12,self.map_canvas.viewport().width()-self.measure_bar.width()-60),12)

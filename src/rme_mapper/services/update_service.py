@@ -9,17 +9,20 @@ import logging
 import os
 from pathlib import Path
 import re
+import socket
 import ssl
 import subprocess
 import sys
 import tempfile
 import threading
+import time
 from typing import Any, Callable
 import urllib.error
 import urllib.parse
 import urllib.request
 
 from rme_mapper.app_info import APP_VERSION
+from rme_mapper.i18n import tr
 
 logger = logging.getLogger("rme_mapper.services.update_service")
 
@@ -496,8 +499,18 @@ class UpdateService:
             return self._urlopen(req, timeout=timeout_sec, context=ctx)
         return self._urlopen(req, timeout=timeout_sec)
 
+    def _open_metadata(self, url: str, timeout_sec: int, accept: str) -> Any:
+        """Однократно повторить запрос при временной недоступности DNS."""
+        try:
+            return self._open_url(url, timeout_sec, accept)
+        except OSError as exc:
+            if not isinstance(getattr(exc, "reason", exc), socket.gaierror):
+                raise
+            time.sleep(0.6)
+            return self._open_url(url, timeout_sec, accept)
+
     def _read_bounded_json(self, url: str, timeout_sec: int, max_bytes: int) -> Any:
-        with self._open_url(url, timeout_sec=timeout_sec, accept="application/vnd.github+json, application/json") as resp:
+        with self._open_metadata(url, timeout_sec, "application/vnd.github+json, application/json") as resp:
             content_len = None
             if hasattr(resp, "headers") and resp.headers is not None:
                 raw_len = resp.headers.get("Content-Length")
@@ -545,6 +558,39 @@ class UpdateService:
             raise UpdateError("no_stable_release", "На сервере нет подходящего стабильного релиза.")
         return best_release
 
+    def _latest_release(self, timeout_sec: int, install_mode: str) -> dict[str, Any]:
+        api_url = f"https://api.github.com/repos/{self._repo}/releases?per_page=10"
+        try:
+            payload = self._read_bounded_json(api_url, timeout_sec, MAX_METADATA_BYTES)
+            return self.select_latest_stable_release(payload)
+        except urllib.error.HTTPError as exc:
+            if exc.code not in (403, 429) and not 500 <= exc.code < 600:
+                raise
+            exc.close()
+        except OSError as exc:
+            if isinstance(getattr(exc, "reason", exc), ssl.SSLError):
+                raise
+
+        # GitHub redirects /latest to the stable tag. Pin both files to that
+        # same tag so a publication during the download cannot mix versions.
+        logger.info("API GitHub недоступен, проверяем последнюю версию через GitHub Releases")
+        base = f"https://github.com/{self._repo}/releases"
+        with self._open_metadata(f"{base}/latest", timeout_sec, "text/html") as response:
+            page = response.geturl()
+        prefix = f"{base}/tag/"
+        tag = page.removeprefix(prefix)
+        if not page.startswith(prefix) or not _SEMVER_RE.fullmatch(tag) or tag != tag.strip():
+            raise UpdateError("invalid_release", tr("updates.invalid_release"))
+        files = [MANIFEST_ASSET_NAME, expected_asset_name_for_mode(tag, install_mode)]
+        return {
+            "tag_name": tag,
+            "html_url": page,
+            "assets": [
+                {"name": name, "browser_download_url": f"{base}/download/{tag}/{name}"}
+                for name in files
+            ],
+        }
+
     def check_for_updates(self, timeout_sec: int = DEFAULT_TIMEOUT_SEC) -> UpdateCheckResult:
         """Синхронно проверить наличие новой стабильной версии и проверить ассеты/манифест."""
         with self._lock:
@@ -558,15 +604,13 @@ class UpdateService:
 
         now_iso = datetime.now(timezone.utc).isoformat()
         try:
-            api_url = f"https://api.github.com/repos/{self._repo}/releases?per_page=10"
-            payload = self._read_bounded_json(api_url, timeout_sec=timeout_sec, max_bytes=MAX_METADATA_BYTES)
-            rel = self.select_latest_stable_release(payload)
+            install_mode = self.get_install_mode()
+            rel = self._latest_release(timeout_sec, install_mode)
 
             latest_ver = parse_semver(str(rel.get("tag_name", "")))
             current_ver = parse_semver(self._current_version)
             has_update = latest_ver > current_ver
 
-            install_mode = self.get_install_mode()
             html_url = str(rel.get("html_url") or RELEASES_HTML_URL)
             if not self._allow_insecure:
                 try:
@@ -668,10 +712,19 @@ class UpdateService:
                 checked_at_utc=now_iso,
             )
         except (urllib.error.URLError, TimeoutError, ssl.SSLError, OSError) as e:
+            cause = getattr(e, "reason", e)
+            logger.warning("Проверка обновлений не удалась: %s", e)
+            code = "network_error"
+            if isinstance(cause, socket.gaierror):
+                code = "dns_error"
+            elif isinstance(cause, ssl.SSLError):
+                code = "tls_error"
+            elif isinstance(cause, TimeoutError):
+                code = "timeout"
             return UpdateCheckResult(
                 status="error",
-                error_code="network_error",
-                error_message=f"Ошибка сети при проверке обновлений: {e}",
+                error_code=code,
+                error_message=tr(f"updates.{code}"),
                 checked_at_utc=now_iso,
             )
         except Exception as e:

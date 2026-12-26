@@ -44,8 +44,6 @@ class WorkspaceLayoutMixin(AuditFeaturesMixin):
         self.table_paste_shortcut.activated.connect(self.paste_coordinates)
         self.paste_coordinates_action.triggered.connect(self.paste_coordinates)
         self.move_pt_action.setShortcut("Ctrl+Alt+M")
-        self.bundle_action = self.file_menu.addAction(tr("ux.bundle"))
-        self.bundle_action.triggered.connect(self.package_project)
         self.sync_properties_visibility()
 
     def _read_navigation_tab(self):

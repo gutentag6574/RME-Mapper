@@ -12,6 +12,7 @@ from typing import Any
 
 from PySide6.QtCore import QObject, Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
+from shiboken6 import isValid
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
@@ -128,6 +129,7 @@ class UpdateController(QObject):
         super().__init__(parent)
         self._settings = settings_service
         self._service = update_service or UpdateService(current_version=APP_VERSION)
+        self._check_pending = False
         self._last_check_result: UpdateCheckResult | None = None
         self._last_download_result: DownloadResult | None = None
         self._active_info: UpdateInfo | None = None
@@ -155,7 +157,7 @@ class UpdateController(QObject):
 
     @property
     def is_checking(self) -> bool:
-        return self._service.is_checking
+        return self._check_pending or self._service.is_checking
 
     @property
     def is_downloading(self) -> bool:
@@ -163,24 +165,31 @@ class UpdateController(QObject):
 
     def start_check(self, manual: bool = False) -> bool:
         """Запустить фоновую проверку обновлений вне UI-потока."""
-        if self._service.is_checking:
+        if self.is_checking:
             return False
         timeout = 15
         if self._settings and hasattr(self._settings, "get_network_timeout_sec"):
             timeout = self._settings.get_network_timeout_sec(15)
 
+        self._check_pending = True
         self.check_started.emit()
         self.state_changed.emit()
 
         def _worker() -> None:
             res = self._service.check_for_updates(timeout_sec=timeout)
-            self._sig_check_done.emit(res, bool(manual))
+            # A request may finish after Qt has destroyed the main window.
+            try:
+                self._sig_check_done.emit(res, bool(manual))
+            except RuntimeError:
+                if isValid(self):
+                    raise
 
         t = threading.Thread(target=_worker, name="rme-update-check", daemon=True)
         t.start()
         return True
 
     def _handle_check_done(self, result: UpdateCheckResult, manual: bool) -> None:
+        self._check_pending = False
         self._last_check_result = result
         now_utc = result.checked_at_utc or datetime.now(timezone.utc).isoformat()
         if self._settings is not None:

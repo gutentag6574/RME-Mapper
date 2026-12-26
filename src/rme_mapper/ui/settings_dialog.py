@@ -504,6 +504,7 @@ class SettingsDialog(QDialog):
         v.addWidget(self.auto_check_updates)
 
         self.lbl_update_status = QLabel("", grp)
+        self.lbl_update_status.setTextFormat(Qt.TextFormat.PlainText)
         self.lbl_update_status.setWordWrap(True)
         v.addWidget(self.lbl_update_status)
 
@@ -546,7 +547,6 @@ class SettingsDialog(QDialog):
             return
         uc.state_changed.connect(self._refresh_update_ui)
         uc.download_progress.connect(self._on_update_download_progress)
-        uc.check_finished.connect(self._on_update_check_finished_in_dialog)
 
     def _on_check_updates_clicked(self) -> None:
         uc = getattr(self._parent_window, "update_controller", None)
@@ -590,19 +590,6 @@ class SettingsDialog(QDialog):
         else:
             self.update_progress_bar.setRange(0, 0)
 
-    def _on_update_check_finished_in_dialog(self, result: UpdateCheckResult, manual: bool) -> None:
-        self._refresh_update_ui()
-        if manual and result.status == "error" and self.isVisible():
-            box = QMessageBox(self)
-            box.setIcon(QMessageBox.Icon.Warning)
-            box.setWindowTitle(tr("updates.retry_dialog_title"))
-            box.setText(tr("updates.error_prefix", message=result.error_message))
-            retry_btn = box.addButton(tr("updates.btn_retry"), QMessageBox.ButtonRole.AcceptRole)
-            box.addButton(QMessageBox.StandardButton.Close)
-            box.exec()
-            if box.clickedButton() == retry_btn:
-                self._on_check_updates_clicked()
-
     def _refresh_update_ui(self) -> None:
         if not hasattr(self, "lbl_update_status"):
             return
@@ -623,6 +610,8 @@ class SettingsDialog(QDialog):
 
         self.update_progress_bar.setVisible(False)
         self.btn_cancel_download.setVisible(False)
+        failed = uc.last_check_result is not None and uc.last_check_result.status == "error"
+        self.btn_check_updates.setText(tr("updates.btn_retry" if failed and not uc.is_checking else "updates.check_now"))
         self.btn_check_updates.setEnabled(not uc.is_checking)
 
         if uc.is_checking:
@@ -690,7 +679,7 @@ class SettingsDialog(QDialog):
             self.btn_update_action.setVisible(True)
             self.btn_release_notes.setVisible(True)
         else:
-            self.lbl_update_status.setText(tr("updates.error_prefix", message=res.error_message))
+            self.lbl_update_status.setText(res.error_message)
             self.btn_update_action.setVisible(False)
             self.btn_release_notes.setVisible(False)
 

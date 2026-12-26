@@ -44,7 +44,6 @@ def count_localization_metrics() -> dict[str, int | bool]:
     # Регулярные выражения для всех строковых литералов-ключей (включая дефисы '-')
     # в вызовах tr(...), ImportRowError(..., code=...) и ValidationError(...)
     tr_pattern = re.compile(r'\btr\(\s*["\']([a-zA-Z0-9_.-]+)["\']')
-    code_pattern = re.compile(r'\bcode\s*=\s*["\']([a-zA-Z0-9_.-]+)["\']')
     val_pattern = re.compile(r'\bValidationError\(\s*["\']([a-zA-Z0-9_.-]+)["\']')
 
     source_tr_keys: set[str] = set()
@@ -59,8 +58,13 @@ def count_localization_metrics() -> dict[str, int | bool]:
         total_tr_call_sites += len(tr_matches)
         for k in tr_matches:
             source_tr_keys.add(k)
-        for k in code_pattern.findall(text):
-            source_tr_keys.add(k)
+        # Учитываем аргументы вызовов code="...", но не локальные переменные
+        # вроде code = "dns_error", для которых ключ имеет префикс updates.
+        if "code" in text:
+            for node in ast.walk(ast.parse(text, filename=str(py_file))):
+                if isinstance(node, ast.keyword) and node.arg == "code" and isinstance(node.value, ast.Constant):
+                    if isinstance(node.value.value, str):
+                        source_tr_keys.add(node.value.value)
         for k in val_pattern.findall(text):
             source_tr_keys.add(k)
 

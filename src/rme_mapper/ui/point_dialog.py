@@ -272,6 +272,7 @@ class PointDialog(QDialog):
                 self.rb_dms.setChecked(True)
         if self._point:
             self._populate_fields_from_point(self._point)
+            self._original_dd = (self.lat_edit.text(), self.lon_edit.text())
         elif initial_lat is not None and initial_lon is not None:
             self._populate_initial_coordinates(initial_lat, initial_lon)
 
@@ -1184,6 +1185,13 @@ class PointDialog(QDialog):
             lon_text = self.lon_edit.text()
             try:
                 lat, lon = CoordinateValidator.validate_dd_pair(lat_text, lon_text)
+                # Dragging can produce more precision than the six decimals
+                # displayed here. Editing the name or style must not move the pin.
+                if self._point is not None:
+                    if lat_text == self._original_dd[0]:
+                        lat = self._point.latitude
+                    if lon_text == self._original_dd[1]:
+                        lon = self._point.longitude
             except ValueError as err:
                 logger.warning("Ошибка валидации координат DD: %s", err)
                 QMessageBox.warning(self, tr("common.warning"), str(err))

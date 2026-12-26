@@ -76,7 +76,7 @@ def get_light_stylesheet(palette=None) -> str:
     QMenu, QToolTip {{
         background: {c.BG_PANEL}; color: {c.TEXT_PRIMARY}; border: 1px solid {c.BORDER}; padding: 5px;
     }}
-    QMenu::item {{ padding: 7px 28px 7px 24px; border-radius: 5px; }}
+    QMenu::item {{ padding: 7px 20px 7px 12px; border-radius: 5px; }}
     QMenu::item:selected {{ background: {c.ACCENT_LIGHT}; color: {c.ACCENT}; }}
     QMenu::item:disabled {{ color: {c.TEXT_DISABLED}; }}
     QMenu::separator {{ background: {c.BORDER}; height: 1px; margin: 4px 8px; }}
