@@ -59,7 +59,7 @@ class AuditFeaturesMixin:
             self.measure_buttons.append((button,action))
         clear=QToolButton()
         clear.setToolTip(tr("audit.clear_measurements"))
-        clear.clicked.connect(self.map_canvas.clear_measurements)
+        clear.clicked.connect(self._clear_measurements)
         self.clear_measure_button=clear
         bar.addWidget(clear)
         self.save_measurement_button=QToolButton()
@@ -232,15 +232,11 @@ class AuditFeaturesMixin:
         if not has_map or not getattr(self.map_canvas,"active_crs",""):
             QMessageBox.information(self,tr("dialog.no_map_title"),tr("dialog.no_map_text"))
             return
-        for point in self._point_service.get_points():
-            if point.name.casefold()==text.casefold() or (point.object_number and point.object_number.casefold()==text.casefold()):
-                try:
-                    self.points_panel.select_point_ids([point.id])
-                    self.map_canvas.center_on_coordinates(point.longitude, point.latitude, source_crs=point.source_crs)
-                    self.statusBar().showMessage(tr("audit.centered"),2500)
-                except (ValueError,pyproj.exceptions.ProjError):
-                    self.statusBar().showMessage(tr("audit.search_invalid"),5000)
-                return
+        matches = self.point_matches(text)
+        if matches and (text.casefold() in (matches[0].name.casefold(), matches[0].object_number.casefold())
+                        or not re.fullmatch(r"[+\d.,;\s-]+", text)):
+            self.focus_found_point(matches[0])
+            return
         try:
             values=[float(value) for value in re.split(r"[;,\s]+",text) if value]
             if len(values)!=2 or not all(math.isfinite(v) for v in values):

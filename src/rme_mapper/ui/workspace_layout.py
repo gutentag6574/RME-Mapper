@@ -9,7 +9,10 @@ from rme_mapper.i18n import tr
 from rme_mapper.ui.audit_features import AuditFeaturesMixin
 
 
-class WorkspaceLayoutMixin(AuditFeaturesMixin):
+from rme_mapper.ui.workspace_tools import MapToolsMixin
+
+
+class WorkspaceLayoutMixin(AuditFeaturesMixin, MapToolsMixin):
     def setup_workspace_actions(self):
         self._saved_navigation_index=self._read_navigation_tab()
         from PySide6.QtGui import QAction, QActionGroup
@@ -91,7 +94,7 @@ class WorkspaceLayoutMixin(AuditFeaturesMixin):
         if not all(shiboken6.isValid(widget) for widget in (self.right_panel, self.points_panel, self.auto_properties_action)):
             return
         wanted = self._settings_service.get_right_panel_visible()
-        selected = bool(self.points_panel.selected_point_ids())
+        selected = len(self.points_panel.selected_point_ids()) == 1
         self.right_panel.setVisible(wanted and (selected or not self.auto_properties_action.isChecked()))
 
     def set_workspace_theme(self, name):

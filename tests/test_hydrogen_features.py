@@ -250,14 +250,15 @@ def test_point_filters_leading_zero_search_and_focus_map_mode(qapp, clean_settin
         assert win.open_map(img_path) is True
         qapp.processEvents()
 
-        # Индикатор активного режима и CRS видны
-        assert not win.active_mode_label.isHidden()
+        # По умолчанию достаточно CRS, индикатор появляется при выборе инструмента.
+        assert win.active_mode_label.isHidden()
         assert not win.status_crs_label.isHidden()
         assert "32637" in win.status_crs_label.text()
 
         # Переключение в режим добавления точки и измерения меняет бейдж
         win.add_pt_map_action.setChecked(True)
         qapp.processEvents()
+        assert not win.active_mode_label.isHidden()
         assert win.active_mode_label.text()
         win.measure_distance_action.setChecked(True)
         qapp.processEvents()

@@ -80,7 +80,7 @@ def test_installed_notes_are_available_offline(qapp, language, phrase):
 
         QTimer.singleShot(0, capture)
         settings.btn_installed_notes.click()
-        assert phrase in opened[0] and "Ctrl+Z" in opened[0] and "DNS" in opened[0]
+        assert phrase in opened[0] and "Ctrl+Z" in opened[0] and "Ctrl+Shift+Q" in opened[0]
         settings.close()
     finally:
         set_language(previous)

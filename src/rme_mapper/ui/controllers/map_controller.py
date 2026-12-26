@@ -304,6 +304,7 @@ class MapController(QObject):
             map_type=provider.map_type.value,
             base_dir=previous.base_dir if switching else None,
             raster_overlays=previous.raster_overlays if switching else [],
+            bookmarks=previous.bookmarks if switching else [],
             annotations=previous.annotations if switching else [],
         )
 

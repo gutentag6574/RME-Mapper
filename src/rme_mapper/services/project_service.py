@@ -405,6 +405,7 @@ class ProjectService:
                     zone_border_width=zbw,
                     zone_border_style=zbs,
                     group_id=gid,
+                    locked=pt_dict.get("locked") is True,
                 )
                 validated_points.append(pt_data)
             except Exception as pt_err:
@@ -549,6 +550,7 @@ class ProjectService:
                 ] if control_points is not None else None,
                 transformation_type=transformation_type,
                 raster_overlays=serialized_overlays,
+                bookmarks=[dict(item) for item in getattr(map_profile, "bookmarks", [])] if map_profile else [],
                 annotations=[dict(item) for item in getattr(map_profile,"annotations",[])] if map_profile else [],
             )
 

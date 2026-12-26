@@ -170,14 +170,17 @@ def test_10_toolbar_open_map_action(qapp, clean_settings):
     """10. toolbar содержит действие Открыть карту."""
     win = MainWindow()
     actions = win.main_toolbar.actions()
-    assert win.open_map_action in actions
+    assert win.open_tools_action in actions
+    assert win.open_map_action in win.open_tools_action.menu().actions()
+    assert win.online_menu_action in win.open_tools_action.menu().actions()
 
 
 def test_11_toolbar_open_project_action(qapp, clean_settings):
     """11. toolbar содержит действие Открыть проект."""
     win = MainWindow()
     actions = win.main_toolbar.actions()
-    assert win.open_action in actions
+    assert win.open_tools_action in actions
+    assert win.open_action in win.open_tools_action.menu().actions()
 
 
 def test_12_toolbar_save_action(qapp, clean_settings):
@@ -208,8 +211,10 @@ def test_15_toolbar_no_duplicate_actions(qapp, clean_settings):
     tb_actions = [a for a in win.main_toolbar.actions() if not a.isSeparator()]
     unique_instances = set(tb_actions)
     assert len(tb_actions) == len(unique_instances)
-    assert win.open_map_action in unique_instances
-    assert win.open_action in unique_instances
+    assert win.open_tools_action in unique_instances
+    assert win.open_map_action not in unique_instances and win.open_action not in unique_instances
+    assert win.open_tools.actions().count(win.open_action) == 1
+    assert win.open_tools.actions().count(win.open_map_action) == 1
     assert win.save_action in unique_instances
     assert win.add_pt_action in unique_instances
     assert win.fit_map_action in unique_instances

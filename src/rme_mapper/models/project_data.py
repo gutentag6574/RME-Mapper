@@ -53,6 +53,7 @@ class ProjectMapData:
     transformation_type: str = "affine"
     raster_overlays: list[dict[str, Any]] = field(default_factory=list)
     annotations: list[dict[str, Any]] = field(default_factory=list)
+    bookmarks: list[dict[str, Any]] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         """Преобразование в словарь для JSON-сериализации.
@@ -85,6 +86,8 @@ class ProjectMapData:
             res["control_points"] = [dict(cp) for cp in self.control_points]
         if self.transformation_type:
             res["transformation_type"] = self.transformation_type
+        if self.bookmarks:
+            res["bookmarks"] = [dict(item) for item in self.bookmarks]
         if self.annotations:
             res["annotations"]=[dict(item) for item in self.annotations]
         if self.raster_overlays:
@@ -112,6 +115,7 @@ class ProjectMapData:
         return cls(
             map_id=str(data.get("map_id") or ""),
             raster_overlays=[dict(item) for item in data.get("raster_overlays", []) if isinstance(item, dict)],
+            bookmarks=[dict(item) for item in data.get("bookmarks", []) if isinstance(item, dict)],
             annotations=[dict(item) for item in data.get("annotations",[]) if isinstance(item,dict)],
             relative_path=str(data.get("relative_path") or data.get("path") or ""),
             name=str(data.get("name") or ""),
@@ -162,6 +166,7 @@ class ProjectPointData:
     zone_border_width: float = 1.0
     zone_border_style: str = "solid"
     group_id: str | None = None
+    locked: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         """Преобразование в словарь для JSON-сериализации."""
@@ -205,6 +210,7 @@ class ProjectPointData:
             zone_border_width=float(data.get("zone_border_width", 1.0)),
             zone_border_style=str(data.get("zone_border_style", "solid")),
             group_id=gid,
+            locked=data.get("locked") is True,
         )
 
     def to_map_point(self) -> MapPoint:
@@ -241,6 +247,7 @@ class ProjectPointData:
             zone_border_width=self.zone_border_width,
             zone_border_style=self.zone_border_style,
             group_id=self.group_id,
+            locked=self.locked,
         )
 
     @classmethod
@@ -278,6 +285,7 @@ class ProjectPointData:
             zone_border_width=point.zone_border_width,
             zone_border_style=point.zone_border_style,
             group_id=point.group_id,
+            locked=point.locked,
         )
 
 

@@ -65,8 +65,9 @@ def show_map_menu(window: MainWindow, pos: QPoint) -> None:
         add = command("map_context.add", lambda: canvas.map_point_clicked.emit(x, y))
         add.setEnabled(window.add_pt_map_action.isEnabled())
     else:
-        command("map_context.edit", lambda: controller.edit_marker(point.id))
-        command("action.move_point", lambda: marker_action(move_marker))
+        command("tools.unlock" if point.locked else "tools.lock", lambda: controller.toggle_lock([point.id]))
+        command("map_context.edit", lambda: controller.edit_marker(point.id)).setEnabled(not point.locked)
+        command("action.move_point", lambda: marker_action(move_marker)).setEnabled(not point.locked)
     command("action.copy_coordinates", copy_coordinates)
     command("map_context.center", lambda: canvas.center_on_map_coordinates(x, y))
     menu.addSeparator()
@@ -77,5 +78,5 @@ def show_map_menu(window: MainWindow, pos: QPoint) -> None:
         menu.addAction(window.fit_map_action)
     else:
         command("map_context.hide", lambda: controller.toggle_point_visibility(point.id))
-        command("map_context.delete", lambda: marker_action(lambda: controller.delete_point_workflow(confirm=True)))
+        command("map_context.delete", lambda: marker_action(lambda: controller.delete_point_workflow(confirm=True))).setEnabled(not point.locked)
     menu.popup(canvas.viewport().mapToGlobal(pos))
