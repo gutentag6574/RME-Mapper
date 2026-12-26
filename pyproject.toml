@@ -37,6 +37,9 @@ rme-mapper = "rme_mapper.main:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+rme_mapper = ["resources/notes/*.md"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]

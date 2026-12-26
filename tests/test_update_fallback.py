@@ -42,6 +42,7 @@ def test_network_messages_are_translated(messages):
 def test_fallback_pins_checked_assets(status, mode):
     name = updates.expected_asset_name_for_mode("2.1.0", mode)
     manifest = {"version": "2.1.0", "artifacts": [{"name": name, "size_bytes": 17, "sha256": "a" * 64}]}
+    manifest["release_notes"] = {"ru": "Notes 2.1.0", "en": "Notes 2.1.0"}
     opener = Mock(side_effect=[
         urllib.error.HTTPError(updates.RELEASES_API_URL, status, "", {}, None),
         _page(),
@@ -55,6 +56,34 @@ def test_fallback_pins_checked_assets(status, mode):
     ]
     assert result.info.target_asset.download_url == f"{base}/download/v2.1.0/{name}"
     assert result.info.expected_sha256 == "a" * 64 and result.info.expected_size == 17
+    assert result.info.notes == "Notes 2.1.0"
+
+
+@pytest.mark.parametrize("language, phrase", [("ru", "Работа с точками"), ("en", "Working with points")])
+def test_installed_notes_are_available_offline(qapp, language, phrase):
+    from PySide6.QtWidgets import QTextBrowser
+    from rme_mapper.i18n import get_language, set_language
+    from rme_mapper.ui.update_controller import ReleaseNotesDialog
+
+    previous = get_language()
+    try:
+        set_language(language)
+        settings = SettingsDialog(AppSettingsService(), initial_section="updates")
+        settings.show()
+        opened = []
+
+        def capture():
+            dialog = qapp.activeModalWidget()
+            if isinstance(dialog, ReleaseNotesDialog):
+                opened.append(dialog.findChild(QTextBrowser).toPlainText())
+                dialog.accept()
+
+        QTimer.singleShot(0, capture)
+        settings.btn_installed_notes.click()
+        assert phrase in opened[0] and "Ctrl+Z" in opened[0] and "DNS" in opened[0]
+        settings.close()
+    finally:
+        set_language(previous)
 
 
 def test_transient_dns_and_unavailable_api(monkeypatch):

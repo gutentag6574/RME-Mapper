@@ -1338,6 +1338,7 @@ TRANSLATIONS_RU: dict[str, str] = {
     "updates.btn_cancel": "Отмена",
     "updates.btn_retry": "Повторить",
     "updates.btn_release_notes": "Что нового",
+    "updates.available_notes": "Изменения в обновлении",
     "updates.btn_install_restart": "Установить и перезапустить",
     "updates.btn_open_downloads": "Открыть папку с архивом",
     "updates.downloading": "Загрузка обновления... {percent}% ({received} / {total})",

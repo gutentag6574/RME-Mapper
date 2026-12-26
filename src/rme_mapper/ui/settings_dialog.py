@@ -483,7 +483,12 @@ class SettingsDialog(QDialog):
 
         self.lbl_installed_version = QLabel(tr("updates.installed_version", version=APP_VERSION), grp)
         self.lbl_installed_version.setStyleSheet("font-weight: 600;")
-        v.addWidget(self.lbl_installed_version)
+        version_row = QHBoxLayout()
+        version_row.addWidget(self.lbl_installed_version, 1)
+        self.btn_installed_notes = QPushButton(tr("updates.btn_release_notes"), grp)
+        self.btn_installed_notes.clicked.connect(lambda: ReleaseNotesDialog(parent=self).exec())
+        version_row.addWidget(self.btn_installed_notes)
+        v.addLayout(version_row)
 
         uc = getattr(self._parent_window, "update_controller", None)
         mode = uc.service.get_install_mode() if uc is not None else detect_install_mode()
@@ -529,7 +534,7 @@ class SettingsDialog(QDialog):
         self.btn_cancel_download.clicked.connect(self._on_cancel_download_clicked)
         btn_row.addWidget(self.btn_cancel_download)
 
-        self.btn_release_notes = QPushButton(tr("updates.btn_release_notes"), grp)
+        self.btn_release_notes = QPushButton(tr("updates.available_notes"), grp)
         self.btn_release_notes.setVisible(False)
         self.btn_release_notes.clicked.connect(self._on_release_notes_clicked)
         btn_row.addWidget(self.btn_release_notes)

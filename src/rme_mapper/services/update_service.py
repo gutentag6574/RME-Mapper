@@ -22,7 +22,7 @@ import urllib.parse
 import urllib.request
 
 from rme_mapper.app_info import APP_VERSION
-from rme_mapper.i18n import tr
+from rme_mapper.i18n import get_language, tr
 
 logger = logging.getLogger("rme_mapper.services.update_service")
 
@@ -656,6 +656,7 @@ class UpdateService:
             manifest_asset: ReleaseAsset | None = assets_by_name.get(MANIFEST_ASSET_NAME)
             expected_sha256 = ""
             expected_size = 0
+            notes = str(rel.get("body") or "")
 
             if install_mode in (INSTALL_MODE_INSTALLED, INSTALL_MODE_PORTABLE):
                 expected_name = expected_asset_name_for_mode(latest_str, install_mode)
@@ -680,6 +681,13 @@ class UpdateService:
                     expected_version=latest_str,
                     expected_asset_name=expected_name,
                 )
+                # The /latest redirect has no release body. Our manifest also
+                # carries localized notes for checks without the GitHub API.
+                localized = manifest_json.get("release_notes")
+                if isinstance(localized, dict):
+                    text = localized.get(get_language())
+                    if isinstance(text, str) and text.strip() and (not notes or get_language() == "en"):
+                        notes = text
 
             info = UpdateInfo(
                 current_version=str(current_ver),
@@ -689,7 +697,7 @@ class UpdateService:
                 release_name=str(rel.get("name") or f"v{latest_str}"),
                 html_url=html_url,
                 published_at=str(rel.get("published_at") or ""),
-                notes=str(rel.get("body") or ""),
+                notes=notes,
                 target_asset=target_asset,
                 manifest_asset=manifest_asset,
                 expected_size=expected_size or (target_asset.size if target_asset else 0),
