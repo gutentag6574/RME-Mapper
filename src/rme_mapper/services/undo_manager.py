@@ -442,6 +442,21 @@ class UndoManager:
         """Находится ли стек в точно сохраненном состоянии проекта."""
         return len(self._undo_stack) == self._clean_index
 
+    def history(self):
+        actions = self._undo_stack + list(reversed(self._redo_stack))
+        return [a.description for a in actions], len(self._undo_stack)
+
+    def seek(self, position):
+        if not 0 <= position <= len(self._undo_stack) + len(self._redo_stack):
+            raise ValueError(position)
+        while len(self._undo_stack) > position:
+            if not self.undo():
+                return False
+        while len(self._undo_stack) < position:
+            if not self.redo():
+                return False
+        return True
+
     def invalidate_clean_state(self) -> None:
         """A restored snapshot has no saved state among its undo entries."""
         self._clean_index = -1

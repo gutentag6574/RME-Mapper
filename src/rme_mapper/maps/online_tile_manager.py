@@ -54,6 +54,8 @@ class OnlineTileManager(QObject):
         if tile_loader is not None and getattr(tile_loader, "_cache", None) is None:
             tile_loader.set_tile_cache(self._cache)
 
+        self.areas = None
+        self.offline_only = False
         self._provider: OnlineTileProvider | None = None
         self._api_key: str | None = None
         self._is_active: bool = False
@@ -115,6 +117,16 @@ class OnlineTileManager(QObject):
 
         self.clear()
 
+        if self.areas is not None:
+            self.areas.close()
+            self.areas = None
+        from rme_mapper.services.offline_maps import AreaStore, permitted_source
+        import sqlite3
+        if permitted_source(provider):
+            try:
+                self.areas = AreaStore(provider)
+            except (OSError, sqlite3.Error):
+                logger.exception("Offline store unavailable")
         self._provider = provider
         self._api_key = api_key
         self._is_active = provider is not None
@@ -199,12 +211,24 @@ class OnlineTileManager(QObject):
                 self._tile_group.removeFromGroup(item)
                 self._scene.removeItem(item)
 
+        missing_offline = False
         # 5. Добавление/обновление нужных тайлов
         for (z, x, y) in needed_keys:
             if (z, x, y) in self._visible_tile_items:
                 continue
 
             rect = tile_to_scene_rect(x, y, zoom)
+
+            if self.areas is not None:
+                saved = self.areas.read(z, x, y)
+                if saved and (pix := QPixmap()).loadFromData(saved):
+                    self._add_pixmap_item(z, x, y, rect, pix)
+                    continue
+            if self.offline_only:
+                self._add_placeholder_item(z, x, y, rect)
+                if rect.intersects(scene_rect):
+                    missing_offline = True
+                continue
 
             # Проверяем память
             pixmap = self._get_mem_cache(self._provider.id, z, x, y)
@@ -231,6 +255,11 @@ class OnlineTileManager(QObject):
             self._add_placeholder_item(z, x, y, rect)
             url = self._provider.build_tile_url(z, x, y, api_key=self._api_key)
             self._loader.request_tile(self._provider.id, z, x, y, url)
+
+        if missing_offline:
+            from rme_mapper.i18n import get_language
+            self.error_occurred.emit("Area or zoom not saved" if get_language() == "en"
+                                     else "Этот участок или масштаб не сохранён для работы без сети")
 
     def _ensure_group(self) -> None:
         """Создание группы элементов онлайн-тайлов при необходимости."""

@@ -50,6 +50,7 @@ class MapPoint:
     zone_border_style: str = "solid"
     group_id: str | None = None
     locked: bool = False
+    attachments: tuple[str, ...] = ()
 
     @property
     def marker_opacity(self) -> int:

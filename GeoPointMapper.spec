@@ -119,13 +119,8 @@ hiddenimports = [
     "rasterio._features",
     "affine",
     "certifi",
-    "cryptography",
-    "cryptography.exceptions",
-    "cryptography.hazmat.primitives.asymmetric.ed25519",
-    "cryptography.hazmat.primitives.serialization",
 ]
 hiddenimports += collect_submodules("rme_mapper")
-hiddenimports += collect_submodules("cryptography")
 hiddenimports += collect_submodules("rasterio")
 hiddenimports += collect_submodules("pyogrio", filter=lambda name: ".tests" not in name and not name.endswith(".tests"))
 

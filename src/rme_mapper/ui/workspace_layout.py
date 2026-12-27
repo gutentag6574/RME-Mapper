@@ -95,7 +95,7 @@ class WorkspaceLayoutMixin(AuditFeaturesMixin, MapToolsMixin):
             return
         wanted = self._settings_service.get_right_panel_visible()
         selected = len(self.points_panel.selected_point_ids()) == 1
-        self.right_panel.setVisible(wanted and (selected or not self.auto_properties_action.isChecked()))
+        self.right_panel.setVisible(not getattr(self, "_focus_map_active", False) and wanted and (selected or not self.auto_properties_action.isChecked()))
 
     def set_workspace_theme(self, name):
         from rme_mapper.ui.theme_manager import get_theme_manager
@@ -192,7 +192,12 @@ class WorkspaceLayoutMixin(AuditFeaturesMixin, MapToolsMixin):
                 if current is not None
                 else (profile.base_dir if profile and getattr(profile, "base_dir", None) else None)
             )
-            create_project_bundle(data, target, self.map_controller.map_path, base_dir=base_dir)
+            from rme_mapper.ui.attachments import preview_bundle
+            if not create_project_bundle(data, target, self.map_controller.map_path, base_dir=base_dir,
+                                         preview=lambda files: preview_bundle(self, files)):
+                return
             QMessageBox.information(self, tr("common.success"), tr("ux.bundle_done", path=target))
         except Exception as error:
-            QMessageBox.critical(self, tr("dialog.error_title"), str(error))
+            from rme_mapper.ui.attachments import error_box, words
+            error_box(self, words("Не удалось собрать архив. Проверьте файлы проекта и место на диске.",
+                                  "Cannot build archive. Check project files and disk space."), error)

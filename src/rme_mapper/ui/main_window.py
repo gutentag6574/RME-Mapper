@@ -150,15 +150,8 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
         map_path: Path | str | None = None,
         backend: MapDataBackend | None = None,
         project_path: Path | str | None = None,
-        license_controller: Any | None = None,
-        license_service: Any | None = None,
-        license_locked: bool = False,
     ) -> None:
         super().__init__(parent)
-        self._license_locked: bool = bool(license_locked)
-        self._license_controller: Any | None = license_controller
-        self._license_service: Any | None = license_service
-        self._force_closing_unlicensed: bool = False
         self._frameless_helper = Win32FramelessHelper()
         self._apply_default_geometry()
 
@@ -331,18 +324,19 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
         if hasattr(self, "_setup_point_search_enhancement"):
             self._setup_point_search_enhancement()
         self.retranslate_ui()
+        from rme_mapper.ui.workspace_actions import setup
+        setup(self)
         self._update_window_title()
 
         # Проверка аварийного снимка при запуске
-        if not self._license_locked:
-            self._check_recovery_snapshot_on_startup()
+        self._check_recovery_snapshot_on_startup()
 
         # Загрузка проекта или карты при старте при наличии параметров
-        if not self._license_locked and project_path is not None:
+        if project_path is not None:
             self.open_project(project_path)
-        elif not self._license_locked and map_profile is not None:
+        elif map_profile is not None:
             self.load_map(map_profile)
-        elif not self._license_locked and map_path is not None:
+        elif map_path is not None:
             self.load_map(map_path)
         elif (
             self.map_controller.active_profile is None
@@ -350,9 +344,6 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
             and not self.project_controller.is_project_active
         ):
             self._unload_map()
-
-        if self._license_locked:
-            self.set_license_locked(True)
 
     def _setup_ui(self) -> None:
         """Инициализация компонентов интерфейса."""
@@ -748,7 +739,7 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
         self.main_toolbar.addAction(self.add_pt_action)
         point_button = self.main_toolbar.widgetForAction(self.add_pt_action)
         point_button.setObjectName("pointTool")
-        self.point_tools = QMenu(point_button)
+        self.point_tools = QMenu(self)
         self.point_tools.addAction(self.add_pt_map_action)
         self.quick_action = self.point_tools.addAction("")
         self.quick_action.setCheckable(True)
@@ -948,6 +939,11 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
             self.map_canvas.set_interaction_mode("navigation")
         self.map_canvas.set_active_crs(crs)
         self.restore_annotations()
+        if self.map_controller.map_path:
+            from rme_mapper.ui.workspace_actions import remember_view
+            current = self.map_controller.map_path
+            QTimer.singleShot(400, self, lambda: remember_view(self, current, True)
+                              if current == self.map_controller.map_path else None)
         if hasattr(self, "raster_overlays_panel"):
             self.raster_overlays_panel.restore()
         self.point_controller.reproject_all_points(crs)
@@ -992,7 +988,8 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
         # previous layout (which would oscillate around the width threshold).
         actions = (self.bookmark_action, self.export_map_image_action, self.add_overlay_action,
                    self.save_action, self.measure_tools_action, self.open_tools_action, self.add_pt_action)
-        metrics = self.main_toolbar.widgetForAction(self.open_tools_action).fontMetrics()
+        actions = tuple(a for a in actions if self.main_toolbar.widgetForAction(a))
+        metrics = self.main_toolbar.fontMetrics()
         labels = [metrics.horizontalAdvance(action.iconText()) + 8 for action in actions]
         badge = getattr(self, "active_mode_label", None)
         required = 690 + sum(labels)
@@ -1031,9 +1028,8 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
     def _on_points_count_changed(self, total: int, shown: int) -> None:
         """Обновление счетчика точек в строке состояния."""
         self._sync_start_page()
-        unlocked = not getattr(self, "_license_locked", False)
         if hasattr(self, "export_objects_action"):
-            self.export_objects_action.setEnabled(unlocked and total > 0)
+            self.export_objects_action.setEnabled(total > 0)
 
         if self.map_controller.active_profile is None and self.map_controller.map_path is None:
             if hasattr(self, "status_points_label"):
@@ -1057,11 +1053,9 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
     def _update_map_dependent_actions(self, enabled: bool) -> None:
         """Включение/выключение действий, зависящих от наличия активной карты."""
         self._sync_start_page()
-        enabled = bool(enabled) and not getattr(self, "_license_locked", False)
         if hasattr(self, "navigation_bar"):
             self.navigation_bar.setVisible(enabled and self.map_canvas.interaction_mode != "quick_point")
         if hasattr(self, "raster_overlays_panel"):
-            self.raster_overlays_panel.setEnabled(not self._license_locked)
             self.add_overlay_action.setEnabled(enabled and self.map_controller.active_profile is not None)
         if hasattr(self, "quick_action"):
             self.quick_action.setEnabled(enabled)
@@ -1127,6 +1121,10 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
         has_map = self.map_controller.active_profile is not None or self.map_controller.map_path is not None
 
         protected = any(p.locked for pid in selected_ids if (p := self._point_service.get_point(pid)))
+        if hasattr(self, "pair_action"):
+            self.pair_action.setEnabled(len(selected_ids) == 2)
+            self.number_action.setEnabled(has_sel and not protected)
+            self.shift_action.setEnabled(has_multi and has_map)
         if hasattr(self, "delete_selected_action"):
             self.delete_selected_action.setEnabled(has_sel and not protected)
         if hasattr(self, "bulk_edit_style_action"):
@@ -1468,7 +1466,11 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
                 self.x(), self.y(), self.width(), self.height()
             )
         if hasattr(self, "splitter"):
-            self._settings_service.set_splitter_sizes(self.splitter.sizes())
+            sizes = self.splitter.sizes()
+            previous = self._settings_service.get_splitter_sizes() or [310, 780, 310]
+            if len(previous) == len(sizes):
+                sizes = [size or old or 310 for size, old in zip(sizes, previous)]
+            self._settings_service.set_splitter_sizes(sizes)
         if hasattr(self, "left_panel"):
             self._settings_service.set_left_panel_visible((not self.left_panel.isHidden()))
         if hasattr(self, "right_panel"):
@@ -1828,8 +1830,8 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
         if not p.exists():
             from PySide6.QtWidgets import QMessageBox
 
-            QMessageBox.warning(self, tr("dialog.error_title"), tr("msg.file_no_longer_exists"))
-            self._settings_service.remove_recent_project(path_str)
+            from rme_mapper.ui.workspace_actions import missing_recent
+            missing_recent(self, path_str, True)
             return
         self.open_project(p)
 
@@ -1861,8 +1863,8 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
         if not p.exists():
             from PySide6.QtWidgets import QMessageBox
 
-            QMessageBox.warning(self, tr("dialog.error_title"), tr("msg.file_no_longer_exists"))
-            self._settings_service.remove_recent_map(path_str)
+            from rme_mapper.ui.workspace_actions import missing_recent
+            missing_recent(self, path_str, False)
             return
         self.open_map(p)
 
@@ -1892,10 +1894,6 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
 
     def dropEvent(self, event: Any) -> None:
         """Обработка сброса перетащенных файлов."""
-        if getattr(self, "_license_locked", False):
-            event.ignore()
-            self._guard_license_unlocked()
-            return
         if not event.mimeData().hasUrls():
             event.ignore()
             return
@@ -1987,13 +1985,14 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
 
     def closeEvent(self, event: Any) -> None:
         """Обработка события закрытия окна с проверкой несохраненных изменений."""
-        if getattr(self, "_license_controller", None) is not None:
-            self._license_controller.stop()
-        if getattr(self, "_force_closing_unlicensed", False) or self.project_controller.maybe_save_prompt(
+        if self.project_controller.maybe_save_prompt(
             tr("dialog.unsaved_action_exit")
         ):
             if getattr(self, "_focus_map_active", False):
                 self.toggle_focus_map_mode(False)
+            from rme_mapper.ui.workspace_actions import remember_view
+            remember_view(self, self.project_controller.current_project_path or self.map_controller.map_path)
+            self.overview.enable(False)
             self.save_ui_state()
             self.project_controller.cleanup_on_exit()
             try:
@@ -2005,158 +2004,13 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
         else:
             event.ignore()
 
-
-    # -------------------------------------------------------------------------
-    # Лицензионная блокировка рабочей области и управление жизненным циклом
-    # -------------------------------------------------------------------------
-
-    @property
-    def license_controller(self) -> Any | None:
-        return getattr(self, "_license_controller", None)
-
-    def set_license_controller(self, ctrl: Any | None) -> None:
-        self._license_controller = ctrl
-        if ctrl is not None and getattr(ctrl, "service", None) is not None:
-            self._license_service = ctrl.service
-
-    @property
-    def license_service(self) -> Any | None:
-        return getattr(self, "_license_service", None)
-
-    def set_license_service(self, svc: Any | None) -> None:
-        self._license_service = svc
-
-    def is_license_locked(self) -> bool:
-        return bool(getattr(self, "_license_locked", False))
-
-    def _guard_license_unlocked(self, interactive: bool = True) -> bool:
-        if not getattr(self, "_license_locked", False):
-            return True
-        if interactive:
-            from PySide6.QtWidgets import QMessageBox
-
-            QMessageBox.warning(
-                self,
-                tr("license.locked_action_title"),
-                tr("license.locked_action_body"),
-            )
-        return False
-
-    def set_license_locked(self, locked: bool) -> None:
-        """Заблокировать или разблокировать рабочие функции при потере/подтверждении лицензии."""
-        self._license_locked = bool(locked)
-        if hasattr(self, "history_action"):
-            self.history_action.setEnabled(not locked)
-            if locked:
-                self.quick_action.setChecked(False)
-                self.frame_action.setChecked(False)
-        enabled = not self._license_locked
-        self.setAcceptDrops(enabled)
-
-        for act_name in (
-            "new_action",
-            "open_action",
-            "open_map_action",
-            "import_points_action",
-            "recent_projects_menu",
-            "recent_maps_menu",
-        ):
-            obj = getattr(self, act_name, None)
-            if obj is not None:
-                obj.setEnabled(enabled)
-
-        if self._license_locked:
-            for act_name in (
-                "export_map_image_action",
-                "export_objects_action",
-                "add_pt_action",
-                "add_pt_map_action",
-                "delete_selected_action",
-                "bulk_edit_style_action",
-                "move_pt_action",
-                "btn_add_point",
-                "undo_action",
-                "redo_action",
-                "measure_distance_action",
-                "measure_area_action",
-                "quick_action",
-                "frame_action",
-                "measure_tools_action",
-                "bookmark_action",
-                "add_overlay_action",
-                "raster_overlays_panel",
-            ):
-                obj = getattr(self, act_name, None)
-                if obj is not None:
-                    obj.setEnabled(False)
-            if hasattr(self, "points_panel"):
-                self.points_panel.setEnabled(False)
-            if hasattr(self, "groups_panel"):
-                self.groups_panel.setEnabled(False)
-            if hasattr(self, "properties_panel"):
-                self.properties_panel.setEnabled(False)
-            if hasattr(self, "map_canvas"):
-                self.map_canvas.setEnabled(False)
-        else:
-            if hasattr(self, "points_panel"):
-                self.points_panel.setEnabled(True)
-            if hasattr(self, "groups_panel"):
-                self.groups_panel.setEnabled(True)
-            if hasattr(self, "properties_panel"):
-                self.properties_panel.setEnabled(True)
-            if hasattr(self, "map_canvas"):
-                self.map_canvas.setEnabled(True)
-            has_map = (
-                self.map_controller.active_profile is not None
-                or self.map_controller.map_path is not None
-                or (
-                    hasattr(self, "map_canvas")
-                    and bool(getattr(self.map_canvas, "active_crs", ""))
-                    and self.map_canvas.is_online_map_active()
-                )
-            )
-            self._update_map_dependent_actions(has_map)
-            self._update_undo_redo_actions()
-            total = self.points_panel.total_count if hasattr(self, "points_panel") else 0
-            self._on_points_count_changed(total, total)
-
-    def is_project_dirty(self) -> bool:
-        attr = getattr(self.project_controller, "is_modified", False)
-        return bool(attr()) if callable(attr) else bool(attr)
-
-    def save_project_before_license_lock(self) -> bool:
-        """Разрешённое сохранение уже открытого несохранённого проекта при отзыве/истечении лицензии."""
-        return self.save_project()
-
-    def reset_workspace_on_license_loss(self) -> None:
-        """Сбросить рабочую область после обработки несохранённого проекта при потере лицензии."""
-        try:
-            self.project_controller.set_modified(False)
-        except Exception:
-            pass
-        try:
-            self.map_controller.close_map_workflow(prompt=False)
-        except Exception:
-            pass
-
-    def force_close_unlicensed(self) -> None:
-        """Закрыть окно после отказа от повторной активации (несохранённый проект уже обработан)."""
-        self._force_closing_unlicensed = True
-        self.close()
-
     def open_import_points_workflow(self, file_path: Path | str | None = None) -> None:
-        if not self._guard_license_unlocked():
-            return
         self.import_controller.open_import_wizard(file_path)
 
     def open_export_map_workflow(self) -> None:
-        if not self._guard_license_unlocked():
-            return
         self.export_controller.open_export_dialog()
 
     def open_export_objects_workflow(self) -> None:
-        if not self._guard_license_unlocked():
-            return
         self.export_controller.open_export_objects_dialog()
 
     # -------------------------------------------------------------------------
@@ -2164,16 +2018,12 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
     # -------------------------------------------------------------------------
 
     def open_map(self, map_target: MapProfile | Path | str | None = None) -> bool:
-        if not self._guard_license_unlocked():
-            return False
         return self.map_controller.open_map_workflow(map_target)
 
     def close_map(self, prompt: bool = True) -> bool:
         return self.map_controller.close_map_workflow(prompt)
 
     def load_map(self, map_target: MapProfile | Path | str) -> None:
-        if not self._guard_license_unlocked():
-            return
         self.map_controller.load_map(map_target)
 
     def _unload_map(self) -> None:
@@ -2189,18 +2039,12 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
         self.layers_panel.clear_layers()
 
     def show_add_point_dialog(self) -> None:
-        if not self._guard_license_unlocked():
-            return
         self.point_controller.add_point_workflow()
 
     def edit_selected_point(self) -> None:
-        if not self._guard_license_unlocked():
-            return
         self.point_controller.edit_point_workflow()
 
     def delete_selected_point(self, confirm: bool = False) -> None:
-        if not self._guard_license_unlocked():
-            return
         self.point_controller.delete_point_workflow(confirm=confirm)
 
     # -------------------------------------------------------------------------
@@ -2455,8 +2299,6 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
         self.properties_panel.clear()
 
     def new_project(self) -> bool:
-        if not self._guard_license_unlocked():
-            return False
         return self.project_controller.new_project_workflow()
 
     def save_project(self) -> bool:
@@ -2466,8 +2308,6 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
         return self.project_controller.save_project_as_workflow(file_path)
 
     def open_project(self, file_path: Path | str | None = None) -> bool:
-        if not self._guard_license_unlocked():
-            return False
         return self.project_controller.open_project_workflow(file_path)
 
     def _maybe_save_prompt(self, action_name: str | None = None) -> bool:
@@ -2624,6 +2464,8 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
     def _apply_compact_toolbar_labels(self) -> None:
         """Установить лаконичные подписи кнопок тулбара без изменения текста в меню."""
         self.translate_map_tools()
+        from rme_mapper.ui.workspace_actions import translate
+        translate(self)
         mapping = (
             ("open_map_action", "toolbar.open_map"),
             ("open_tools_action", "tools.open"),
@@ -2690,13 +2532,16 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
                 "splitter_sizes": self.splitter.sizes(),
                 "workspace_sizes": self.workspace_splitter.sizes(),
             }
+            self._before_focus_state = self.windowState()
             self._focus_map_active = True
+            self.showFullScreen()
             self.left_panel.setVisible(False)
             self.right_panel.setVisible(False)
             self.points_panel.setVisible(False)
         else:
             saved = getattr(self, "_focus_saved_state", None) or {}
             self._focus_map_active = False
+            self.setWindowState(self._before_focus_state)
             self.left_panel.setVisible(bool(saved.get("left_visible", True)))
             self.right_panel.setVisible(bool(saved.get("right_visible", False)))
             self.points_panel.setVisible(bool(saved.get("points_visible", True)))
@@ -2722,12 +2567,12 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
         seen: set[str] = set()
         for path_str in self._settings_service.get_recent_projects():
             p = Path(path_str)
-            if p.exists() and path_str not in seen:
+            if path_str not in seen:
                 seen.add(path_str)
                 entries.append({"kind": "project", "path": path_str, "label": p.name})
         for path_str in self._settings_service.get_recent_maps():
             p = Path(path_str)
-            if p.exists() and path_str not in seen:
+            if path_str not in seen:
                 seen.add(path_str)
                 entries.append({"kind": "map", "path": path_str, "label": p.name})
         self.map_canvas.set_recent_files(entries[:5])

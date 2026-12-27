@@ -14,15 +14,11 @@ if str(project_src) not in sys.path:
 import rme_mapper  # noqa: F401 - инициализирует PROJ_DATA, GDAL_DATA и DLL каталоги
 import rme_mapper.qt_compat  # noqa: F401 - подключает shim PySide6 для PySide2/PyQt5 на Win7
 
-from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication
 
 from rme_mapper.app_info import APP_NAME
 from rme_mapper.i18n import set_language
 from rme_mapper.services.app_settings_service import AppSettingsService
-from rme_mapper.services.license_service import LicenseCheckResult, LicenseService
-from rme_mapper.ui.activation_dialog import show_blocking_activation
-from rme_mapper.ui.license_controller import LicenseController
 from rme_mapper.ui.main_window import MainWindow
 from rme_mapper.ui.theme_manager import get_theme_manager
 
@@ -126,21 +122,10 @@ def main() -> int:
             if gpkg_backend is None or raster_backend is None:
                 raise RuntimeError("Бэкенды GeoPackage/GeoTIFF не инициализированы")
 
-            # 5. Валидация криптографии Ed25519, SSL и службы лицензирования
-            import tempfile
-            from rme_mapper.services.credential_store import MemoryCredentialStore
+            # 5. Проверка TLS для загрузки обновлений
             from rme_mapper.services.update_service import build_ssl_context
 
             _ = build_ssl_context()
-
-            with tempfile.TemporaryDirectory() as tmp_dir:
-                smoke_lic = LicenseService(
-                    credential_store=MemoryCredentialStore(),
-                    cache_path=Path(tmp_dir) / "license_cache.json",
-                )
-                smoke_res = smoke_lic.get_status_snapshot()
-                if smoke_res.authorized:
-                    raise RuntimeError("Пустое хранилище лицензий не должно проходить проверку")
 
             app.processEvents()
             window.show()
@@ -161,7 +146,7 @@ def main() -> int:
             print(f"[SMOKE-TEST] FAILED: {e}", file=sys.stderr)
             return 1
 
-    # Применяем язык и тему до возможного показа окна активации
+    # Применяем язык и тему до показа главного окна
     settings = AppSettingsService()
     set_language(settings.get_language())
     try:
@@ -170,44 +155,16 @@ def main() -> int:
     except Exception:
         pass
 
-    license_service = LicenseService()
-    ok, _initial_state = ensure_startup_license(license_service)
-    if not ok:
-        logger.info("Запуск отменён: лицензия не подтверждена.")
-        return 0
-
     project_path = parse_cli_project_path(sys.argv)
-    window = MainWindow(project_path=project_path, license_service=license_service)
-    license_controller = LicenseController(license_service, main_window=window)
-    window.set_license_controller(license_controller)
+    window = MainWindow(project_path=project_path)
     if 'app_icon' in locals() and not app_icon.isNull():
         window.setWindowIcon(app_icon)
 
     window.show()
-    QTimer.singleShot(300, license_controller.check_now_async)
-    QTimer.singleShot(500, license_controller.start)
 
     exit_code = app.exec()
-    license_controller.stop()
     logger.info("Завершение работы приложения с кодом %d", exit_code)
     return exit_code
-
-
-def ensure_startup_license(
-    license_service: LicenseService,
-    *,
-    interactive: bool = True,
-) -> tuple[bool, LicenseCheckResult]:
-    """Проверить лицензию перед созданием главного окна и при необходимости показать активацию."""
-    res = license_service.check_startup_access()
-    if res.authorized:
-        return True, res
-    if not interactive:
-        return False, res
-    accepted, new_res = show_blocking_activation(license_service, initial_result=res)
-    if accepted and new_res is not None and new_res.authorized:
-        return True, new_res
-    return False, new_res or res
 
 
 if __name__ == "__main__":

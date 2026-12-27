@@ -266,7 +266,11 @@ def test_13_recent_projects_missing_file_handled(qapp, monkeypatch):
     win._settings_service.add_recent_project(fake_path)
 
     warn_called = []
-    monkeypatch.setattr(QMessageBox, "warning", lambda *args, **kwargs: warn_called.append(True))
+    def remove_entry(box):
+        warn_called.append(True)
+        assert any(box.buttonRole(btn) == QMessageBox.ActionRole for btn in box.buttons())
+        next(btn for btn in box.buttons() if box.buttonRole(btn) == QMessageBox.DestructiveRole).click()
+    monkeypatch.setattr(QMessageBox, "exec", remove_entry)
 
     win._open_recent_project(fake_path)
     assert len(warn_called) == 1
@@ -360,7 +364,11 @@ def test_20_recent_maps_missing_file_handled(qapp, monkeypatch):
     win._settings_service.add_recent_map(fake_map)
 
     warn_called = []
-    monkeypatch.setattr(QMessageBox, "warning", lambda *args, **kwargs: warn_called.append(True))
+    def remove_entry(box):
+        warn_called.append(True)
+        assert any(box.buttonRole(btn) == QMessageBox.ActionRole for btn in box.buttons())
+        next(btn for btn in box.buttons() if box.buttonRole(btn) == QMessageBox.DestructiveRole).click()
+    monkeypatch.setattr(QMessageBox, "exec", remove_entry)
 
     win._open_recent_map(fake_map)
     assert len(warn_called) == 1

@@ -1,5 +1,6 @@
 """Сервис сохранения, загрузки и валидации проектов GeoPoint Mapper (*.gpmap, *.rmeproject)."""
 from __future__ import annotations
+from rme_mapper.models.project_data import attachment_paths
 
 
 import json
@@ -195,6 +196,12 @@ class ProjectService:
             candidate = (get_project_root() / source).resolve()
             if candidate.is_relative_to(folder) and candidate.is_file():
                 entry[key] = candidate.relative_to(folder).as_posix()
+        for point in data_dict.get("points", []):
+            paths = point.get("attachments", [])
+            for i, raw in enumerate(paths):
+                source = Path(raw)
+                if source.is_absolute() and source.is_relative_to(folder):
+                    paths[i] = source.relative_to(folder).as_posix()
         json_content = json.dumps(data_dict, ensure_ascii=False, indent=2)
 
         tmp_path = target.with_name(f"{target.name}.tmp_{uuid4().hex[:8]}")
@@ -311,8 +318,10 @@ class ProjectService:
                 f"Количество точек в проекте превышает допустимый предел ({cls.MAX_POINTS})."
             )
 
+        skipped_points = []
         for idx, pt_dict in enumerate(raw_points):
             if not isinstance(pt_dict, dict):
+                skipped_points.append(idx + 1)
                 logger.warning("Точка №%d имеет неверный формат (не словарь), пропущена", idx + 1)
                 continue
 
@@ -406,9 +415,11 @@ class ProjectService:
                     zone_border_style=zbs,
                     group_id=gid,
                     locked=pt_dict.get("locked") is True,
+                    attachments=attachment_paths(pt_dict),
                 )
                 validated_points.append(pt_data)
             except Exception as pt_err:
+                skipped_points.append(idx + 1)
                 logger.warning("Ошибка валидации точки №%d в проекте: %s (пропущена)", idx + 1, pt_err)
                 continue
 
@@ -427,6 +438,7 @@ class ProjectService:
             map=map_data,
             layers=layers_dict,
             points=validated_points,
+            skipped_points=skipped_points,
             groups=validated_groups,
         )
         logger.info(

@@ -120,6 +120,7 @@ class MapCanvas(QGraphicsView):
     online_tiles_progress = Signal(int)
     online_tiles_auth_error = Signal(str)
     open_project_requested = Signal()
+    group_dragged = Signal(object, str, float, float)
     recent_file_requested = Signal(str, str)  # kind ("project" | "map"), path
 
     def __init__(self, parent: QWidget | None = None) -> None:
@@ -161,6 +162,8 @@ class MapCanvas(QGraphicsView):
 
         # Состояние перетаскивания точки мышью (Move Point)
         self._is_dragging_point: bool = False
+        self.group_drag_ids = set()
+        self._group_origins = {}
         self._drag_point_id: str | None = None
         self._drag_start_scene_pos: QPointF | None = None
         self._drag_press_pos = QPoint()
@@ -321,6 +324,9 @@ class MapCanvas(QGraphicsView):
         # Preserve the grab offset even when pressing at the edge of a marker.
         delta = self.mapToScene(pos) - self.mapToScene(self._drag_press_pos)
         self._position_dragged_marker(pid, self._drag_start_scene_pos + delta)
+        for key, origin in self._group_origins.items():
+            if key != pid and key in self._user_point_items:
+                self._position_dragged_marker(key, origin + delta)
 
     def _end_point_drag(self, *, commit: bool = False) -> None:
         pid, start = self._drag_point_id, self._drag_start_scene_pos
@@ -333,6 +339,16 @@ class MapCanvas(QGraphicsView):
         self._drag_threshold_passed = False
         self.viewport().setCursor(Qt.CursorShape.OpenHandCursor if self._interaction_mode == "navigation"
                                   else Qt.CursorShape.ArrowCursor)
+        if self._group_origins:
+            original, self._group_origins = self._group_origins, {}
+            ids, self.group_drag_ids = self.group_drag_ids, set()
+            final = self.marker_position(pid) if pid in self._user_point_items else start
+            for key, pos in original.items():
+                if key in self._user_point_items:
+                    self._position_dragged_marker(key, pos)
+            if moved and commit and final != start:
+                self.group_dragged.emit(ids, pid, final.x(), -final.y())
+            return
         if not moved or pid not in self._user_point_items:
             return
         final = self._user_point_items[pid].pos()
@@ -434,6 +450,15 @@ class MapCanvas(QGraphicsView):
             direct = self._interaction_mode == "navigation"
             target_pid = self.marker_at(pos) if direct or len(self._selected_point_ids) <= 1 else None
             if target_pid is not None:
+                if self.group_drag_ids:
+                    if target_pid not in self.group_drag_ids or any(
+                        key not in self._points_data or self._points_data[key].locked for key in self.group_drag_ids
+                    ):
+                        self.group_drag_ids.clear()
+                        event.accept()
+                        return
+                    self._group_origins = {key: self.marker_position(key) for key in self.group_drag_ids
+                                           if key in self._user_point_items}
                 if self._points_data[target_pid].locked:
                     event.accept()
                     return
@@ -510,6 +535,11 @@ class MapCanvas(QGraphicsView):
     def keyPressEvent(self, event: Any) -> None:
         """Обработка клавиш холста: отмена режима добавления/перемещения точки или измерения по Esc."""
         if event.key() == Qt.Key.Key_Escape:
+            if self.group_drag_ids:
+                self._end_point_drag()
+                self.group_drag_ids.clear()
+                event.accept()
+                return
             if self._selection_origin is not None:
                 self._finish_selection()
                 event.accept()
@@ -551,6 +581,7 @@ class MapCanvas(QGraphicsView):
     def set_interaction_mode(self, mode: str) -> None:
         """Установка режима взаимодействия с холстом."""
         self._end_point_drag()
+        self.group_drag_ids.clear()
         self._finish_selection()
         old_mode = self._interaction_mode
         self._interaction_mode = mode
@@ -1242,6 +1273,9 @@ class MapCanvas(QGraphicsView):
             btn.setIcon(render_toolbar_icon("open_project" if kind == "project" else "open_map", "#659592", size=16))
             btn.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
             btn.setText(btn.fontMetrics().elidedText(label, Qt.TextElideMode.ElideMiddle, 282).replace("&", "&&"))
+            from rme_mapper.ui.workspace_actions import decorate_recent
+            if hasattr(self.window(), "_settings_service"):
+                decorate_recent(self.window(), btn, path_str)
             btn.setObjectName("recentFileLink")
             btn.setCursor(Qt.CursorShape.PointingHandCursor)
             btn.setToolTip(path_str)
@@ -1504,6 +1538,10 @@ class MapCanvas(QGraphicsView):
         self._scene.addItem(item)
         self._layer_items[layer.id] = item
         self._raster_item = item
+        preview = pixmap.scaled(360, 244, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+        self.overview_image = (preview.transformed(QTransform(m11, m12, m21, m22, 0, 0).scale(
+            1/max(abs(m11), abs(m12), abs(m21), abs(m22), 1e-20),
+            1/max(abs(m11), abs(m12), abs(m21), abs(m22), 1e-20))), item.sceneBoundingRect())
 
         # Настраиваем границы сцены по охвату растра
         scene_bounds = item.sceneBoundingRect()
@@ -1799,7 +1837,8 @@ class MapCanvas(QGraphicsView):
         # Синхронно обновляем зону радиуса и подпись
         self.update_point_zone(point, zone_polygon=zone_polygon, map_coords=(px, py))
         self.update_point_label(point, px, -py)
-        self._update_selection_halos()
+        if not self._defer_label_recalc:
+            self._update_selection_halos()
 
     # -------------------------------------------------------------------------
     # Географические зоны радиуса (Этапы 7 и 9)
@@ -1968,6 +2007,7 @@ class MapCanvas(QGraphicsView):
     def clear_user_points(self) -> None:
         """Удаление всех пользовательских точек, зон и подписей с карты."""
         self._end_point_drag()
+        self.group_drag_ids.clear()
         self.setUpdatesEnabled(False)
         try:
             self._points_data.clear()
@@ -2077,6 +2117,7 @@ class MapCanvas(QGraphicsView):
 
             def __exit__(self, exc_type, exc_val, exc_tb):
                 canvas_self._defer_label_recalc = False
+                canvas_self._update_selection_halos()
                 canvas_self._recalculate_labels_layout()
 
         return _DeferScope()
@@ -2256,10 +2297,8 @@ class MapCanvas(QGraphicsView):
                     break
 
             if chosen_pos is None:
-                dx_px, dy_px, rx, ry = candidates[0]
-                chosen_pos = (scene_pt.x() + (dx_px / scale_x), scene_pt.y() + (dy_px / scale_y))
-                chosen_rect = QRectF(rx, ry, w, h)
-
+                item.hide()
+                continue
             _add_placed(chosen_rect)
             item.setPos(chosen_pos[0], chosen_pos[1])
             if not item.isVisible():
@@ -2595,7 +2634,21 @@ class MapCanvas(QGraphicsView):
             return
 
         factor = self.ZOOM_IN_FACTOR if delta > 0 else self.ZOOM_OUT_FACTOR
-        event.setAccepted(self._apply_zoom(factor))
+        steps = min(3.0, abs(delta) / 120.0)
+        if not hasattr(event, "position"):
+            event.setAccepted(self._apply_zoom(factor ** steps))
+            return
+        pos = event.position().toPoint()
+        fixed = self.mapToScene(pos)
+        anchor = self.transformationAnchor()
+        try:
+            self.setTransformationAnchor(QGraphicsView.ViewportAnchor.NoAnchor)
+            ok = self._apply_zoom(factor ** steps)
+            if ok:
+                self.centerOn(self.mapToScene(self.viewport().rect().center()) + fixed - self.mapToScene(pos))
+            event.setAccepted(ok)
+        finally:
+            self.setTransformationAnchor(anchor)
 
     def _zoom_centered(self, factor: float):
         anchor = self.transformationAnchor()

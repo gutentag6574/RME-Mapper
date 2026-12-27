@@ -9,6 +9,13 @@ from uuid import uuid4
 from rme_mapper.models.map_point import MapPoint
 
 
+def attachment_paths(data):
+    paths = data.get("attachments")
+    if not isinstance(paths, list):
+        return []
+    return list(dict.fromkeys(p for p in paths if isinstance(p, str) and p.strip() and "\x00" not in p))
+
+
 @dataclass
 class ProjectGroupData:
     """Сериализуемые данные организационной группы объектов."""
@@ -167,10 +174,17 @@ class ProjectPointData:
     zone_border_style: str = "solid"
     group_id: str | None = None
     locked: bool = False
+    attachments: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         """Преобразование в словарь для JSON-сериализации."""
-        return asdict(self)
+        # All other point fields are scalar. Copy only the mutable list.
+        data = vars(self).copy()
+        if self.attachments:
+            data["attachments"] = list(self.attachments)
+        else:
+            data.pop("attachments", None)
+        return data
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "ProjectPointData":
@@ -211,6 +225,7 @@ class ProjectPointData:
             zone_border_style=str(data.get("zone_border_style", "solid")),
             group_id=gid,
             locked=data.get("locked") is True,
+            attachments=attachment_paths(data),
         )
 
     def to_map_point(self) -> MapPoint:
@@ -248,6 +263,7 @@ class ProjectPointData:
             zone_border_style=self.zone_border_style,
             group_id=self.group_id,
             locked=self.locked,
+            attachments=tuple(self.attachments),
         )
 
     @classmethod
@@ -286,6 +302,7 @@ class ProjectPointData:
             zone_border_style=point.zone_border_style,
             group_id=point.group_id,
             locked=point.locked,
+            attachments=list(point.attachments),
         )
 
 
@@ -304,6 +321,7 @@ class ProjectData:
     layers: dict[str, bool] = field(default_factory=dict)
     points: list[ProjectPointData] = field(default_factory=list)
     groups: list[ProjectGroupData] = field(default_factory=list)
+    skipped_points: list[int] = field(default_factory=list, repr=False, compare=False)
 
     def to_dict(self) -> dict[str, Any]:
         """Преобразование модели проекта в словарь верхнего уровня."""

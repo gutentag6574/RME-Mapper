@@ -165,9 +165,9 @@ class MapToolsMixin:
             fields = (point.name.casefold(), point.object_number.casefold())
             if query in fields:
                 exact.append(point)
-            elif any(s.startswith(query) for s in fields):
+            elif fields[0].startswith(query) or fields[1].startswith(query):
                 prefix.append(point)
-            elif any(query in s for s in fields) or query in point.description.casefold():
+            elif query in fields[0] or query in fields[1] or query in point.description.casefold():
                 partial.append(point)
         return (exact + prefix + partial)[:30]
 

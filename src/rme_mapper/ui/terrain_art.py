@@ -1,4 +1,4 @@
-"""Scalable contour illustration for the start and activation screens."""
+"""Scalable contour illustration for the start screen."""
 from __future__ import annotations
 
 from math import cos, sin, tau

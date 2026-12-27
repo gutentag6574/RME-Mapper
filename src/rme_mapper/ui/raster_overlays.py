@@ -12,6 +12,9 @@ from rme_mapper.i18n import tr
 from rme_mapper.services.georeference_service import GeoreferenceService
 
 
+from rme_mapper.ui.map_views import setup_compare, translate_compare, SwipeRaster
+
+
 class RasterOverlays(QWidget):
     def __init__(self, window):
         super().__init__(window)
@@ -41,6 +44,7 @@ class RasterOverlays(QWidget):
         layout.addWidget(self.controls)
         self.zoom_button = QPushButton(tr("ux.raster_zoom"))
         controls_layout.addWidget(self.zoom_button)
+        setup_compare(self, controls_layout)
         self.zoom_button.clicked.connect(self.zoom_selected)
         self.list.itemDoubleClicked.connect(lambda _: self.zoom_selected())
         self.opacity_label = QLabel(tr("ux.raster_opacity"))
@@ -76,6 +80,7 @@ class RasterOverlays(QWidget):
         self.controls.setVisible(bool(self.records))
 
     def retranslate_ui(self):
+        translate_compare(self)
         for widget, key in (
             (self.add_button, "raster_add"), (self.zoom_button, "raster_zoom"),
             (self.up, "raster_up"), (self.down, "raster_down"), (self.remove_button, "raster_remove"),
@@ -85,6 +90,7 @@ class RasterOverlays(QWidget):
         self.update_opacity_label()
 
     def clear(self):
+        self.compare.setChecked(False)
         import shiboken6
         for item in self.items:
             if shiboken6.isValid(item) and item.scene():
@@ -117,7 +123,9 @@ class RasterOverlays(QWidget):
                 if bounds.isValid():
                     self.window.map_canvas.zoom_to_extent(bounds)
         if failures:
-            QMessageBox.warning(self.window, tr("dialog.error_title"), "\n".join(failures))
+            from rme_mapper.ui.attachments import error_box, words
+            error_box(self.window, words("Не все карты загружены. Откройте «Инструменты» → «Проверить проект».",
+                                         "Some overlays did not load. Use Tools → Check project."), "\n".join(failures))
 
     def add_image(self):
         if self.window.map_controller.active_profile is None:
@@ -131,7 +139,7 @@ class RasterOverlays(QWidget):
     def add_file(self, path: Path, *, review=False):
         """Use embedded/sidecar metadata when complete. Never assume the map CRS."""
         from rme_mapper.ui.georeference_dialog import GeoreferenceDialog
-        if not self.window._guard_license_unlocked() or self.window.map_controller.active_profile is None:
+        if self.window.map_controller.active_profile is None:
             return
         try:
             binding = None if review else GeoreferenceService.read_image_binding(path)
@@ -159,6 +167,7 @@ class RasterOverlays(QWidget):
             self.window.map_canvas.zoom_to_extent(self.items[index].sceneBoundingRect())
 
     def add_record(self, record, modified=True):
+        self.compare.setChecked(False)
         record = deepcopy(record)
         canvas = self.window.map_canvas
         same_crs = pyproj.CRS(record["crs"]).equals(pyproj.CRS(canvas.active_crs), ignore_axis_order=True)
@@ -185,7 +194,7 @@ class RasterOverlays(QWidget):
             image, warped_affine = warp_image(image, (width, height), affine, record["crs"], canvas.active_crs)
             width, height = image.width(), image.height()
             a, b, c, d, e, f = warped_affine
-        item = QGraphicsPixmapItem(QPixmap.fromImage(image))
+        item = SwipeRaster(QPixmap.fromImage(image))
         sx, sy = width / image.width(), height / image.height()
         item.setTransform(QTransform(a*sx, -d*sx, b*sy, -e*sy, c, -f))
         item.setTransformationMode(Qt.TransformationMode.SmoothTransformation)
@@ -228,6 +237,7 @@ class RasterOverlays(QWidget):
         valid = 0 <= index < len(self.records)
         for control in (self.opacity, self.remove_button, self.zoom_button):
             control.setEnabled(valid)
+        self.compare.setEnabled(valid)
         self.up.setEnabled(valid and index > 0)
         self.down.setEnabled(valid and index < len(self.records)-1)
         if valid:

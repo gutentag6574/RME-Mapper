@@ -97,7 +97,7 @@ class PointController(QObject):
         self._points_panel.add_clicked.connect(lambda: self.add_point_workflow())
         self._points_panel.btn_lock.clicked.connect(lambda: self.toggle_lock(self._get_selected_point_ids()))
         self._points_panel.edit_clicked.connect(self.edit_point_workflow)
-        self._points_panel.delete_clicked.connect(lambda: self.delete_point_workflow(confirm=True))
+        self._points_panel.delete_clicked.connect(lambda: self.delete_point_workflow(confirm=len(self._get_selected_point_ids()) > 1))
         self._points_panel.row_double_clicked.connect(self.on_table_row_double_clicked)
         self._points_panel.selection_changed.connect(self.on_table_selection_changed)
         self._points_panel.custom_context_menu_requested.connect(self.show_context_menu)
@@ -319,6 +319,7 @@ class PointController(QObject):
                     zone_border_width=data.zone_border_width,
                     zone_border_style=data.zone_border_style,
                     group_id=data.group_id,
+                    attachments=tuple(getattr(dialog, "attachment_paths", [])),
                 )
                 cmd = AddPointCommand(
                     point=point,
@@ -458,6 +459,7 @@ class PointController(QObject):
                 after_pt.zone_border_width = data.zone_border_width
                 after_pt.zone_border_style = data.zone_border_style
                 after_pt.group_id = data.group_id
+                after_pt.attachments = tuple(getattr(dialog, "attachment_paths", point.attachments))
 
                 cmd = EditPointCommand(
                     before_point=before_pt,
@@ -1173,6 +1175,9 @@ class PointController(QObject):
         lock_action.triggered.connect(lambda: self.toggle_lock(target_ids))
         menu.addSeparator()
 
+        if is_multi and hasattr(self._parent, "pair_action"):
+            menu.addActions([self._parent.number_action, self._parent.shift_action, self._parent.pair_action])
+            menu.addSeparator()
         # Подменю: Переместить в группу
         menu_move = menu.addMenu(tr("action.move_to_group"))
         act_move_ungrouped = menu_move.addAction(tr("groups.ungrouped"))

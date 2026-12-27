@@ -251,9 +251,13 @@ class PointDialog(QDialog):
         self._initial_group_id = current_group_id if current_group_id is not None else group_id
 
         self.setModal(True)
-        self.resize(625, 530)
+        self.resize(680, 555)
 
         self._setup_ui(default_name)
+        from rme_mapper.ui.attachments import AttachmentPanel, words
+        self.attachment_paths = list(getattr(point, "attachments", []))
+        self.attachment_panel = AttachmentPanel(self, self.attachment_paths)
+        self.tab_widget.addTab(self.attachment_panel, words("Вложения", "Attachments"))
         if self._point is None:
             import json
             from rme_mapper.services.app_settings_service import AppSettingsService
@@ -1378,6 +1382,13 @@ class PointDialog(QDialog):
             zone_border_style=zb_style,
             group_id=self.group_combo.currentData() if hasattr(self, "group_combo") else None,
         )
+        try:
+            self.attachment_panel.commit()
+        except OSError as exc:
+            from rme_mapper.ui.attachments import error_box, words
+            error_box(self, words("Не удалось скопировать файл", "Cannot copy file"), exc)
+            self._parsed_data = None
+            return
         super().accept()
 
     def accept(self) -> None:

@@ -751,8 +751,9 @@ class PointsPanel(QWidget):
             self.points_table.item(row, 4).setText(shape)
             self.points_table.item(row, 5).setText(radius)
             self._apply_filter_to_row(row)
-            self._update_category_combo_items()
-            self._update_counter()
+            if not getattr(self, "batch_editing", False):
+                self._update_category_combo_items()
+                self._update_counter()
 
     def remove_row(self, row: int) -> None:
         """Удаление строки из таблицы и пересчет нумерации."""

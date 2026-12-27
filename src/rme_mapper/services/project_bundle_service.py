@@ -49,6 +49,7 @@ def create_project_bundle(
     target: Path,
     map_path: Path | str | None = None,
     base_dir: Path | str | None = None,
+    preview=None,
 ) -> Path:
     target = Path(target).resolve()
     candidate_dirs: list[Path] = []
@@ -110,6 +111,22 @@ def create_project_bundle(
             used_arcnames.add(sidecar_arc.casefold())
             overlay_files.append((sibling, sidecar_arc))
         overlay["path"] = archive_name
+
+    attached = {}
+    for point in result.points:
+        for i, raw in enumerate(point.attachments):
+            source = _resolve_source_path(raw, candidate_dirs)
+            if not source.is_file():
+                raise FileNotFoundError(str(source))
+            if source == target:
+                raise ValueError("Archive must not overwrite an attachment")
+            if source not in attached:
+                attached[source] = f"attachments/{len(attached)}/{source.name}"
+                files.append((source, attached[source]))
+            point.attachments[i] = attached[source]
+
+    if preview and not preview(files + overlay_files):
+        return None
 
     # Stage next to the output, then atomically replace it only after success.
     with tempfile.TemporaryDirectory(prefix="gp-bundle-", dir=target.parent) as folder:

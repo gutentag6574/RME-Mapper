@@ -261,6 +261,11 @@ class MapController(QObject):
         if provider is None and profile is not None:
             pid = profile.provider_id or "osm_standard"
             provider = ProviderRegistry.get_provider(pid)
+            if provider is None and self._settings_service and hasattr(self._settings_service, "get_custom_providers"):
+                for entry in self._settings_service.get_custom_providers():
+                    if entry.get("id") == pid and entry.get("is_custom"):
+                        provider = OnlineTileProvider.from_dict(entry)
+                        break
             if provider is None and profile.source_path:
                 provider = ProviderRegistry.create_custom_provider(
                     id=profile.provider_id or f"custom_{uuid.uuid4().hex[:6]}",

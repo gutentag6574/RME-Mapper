@@ -39,7 +39,8 @@ def test_point_dialog_tabs_and_stage17_controls(qapp):
 
     # Проверка QTabWidget
     assert dialog.tab_widget is not None
-    assert dialog.tab_widget.count() == 3
+    assert dialog.tab_widget.count() == 4
+    assert dialog.tab_widget.widget(3) is dialog.attachment_panel
     tab_titles = [dialog.tab_widget.tabText(i) for i in range(3)]
     assert any("Основное" in t or "General" in t for t in tab_titles)
     assert any("Координаты" in t or "Coordinates" in t for t in tab_titles)

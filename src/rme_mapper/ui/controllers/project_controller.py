@@ -65,6 +65,7 @@ class ProjectController(QObject):
         self._is_modified: bool = False
         self._project_loaded: bool = False
         self._unsupported_map_data: Any = None
+        self.skipped_points = []
 
         # Таймер аварийного снимка (debounce 3 секунды)
         self._recovery_timer = QTimer(self)
@@ -280,6 +281,7 @@ class ProjectController(QObject):
             self._group_controller.clear_all_groups()
         self._map_controller.unload_map()
         self._current_project_path = None
+        self.skipped_points = []
         self._project_loaded = False
         self._unsupported_map_data = None
         self.set_modified(False)
@@ -322,11 +324,22 @@ class ProjectController(QObject):
     def _do_save(self, path: Path) -> bool:
         """Сериализация данных проекта и атомарная запись на диск."""
         try:
+            if self.skipped_points and path == self._current_project_path:
+                from rme_mapper.ui.attachments import words
+                if QMessageBox.question(self._parent, words("Пропущенные точки", "Skipped points"),
+                    words("При открытии часть точек не загрузилась. Перезаписать проект без них?",
+                          "Some points were skipped. Overwrite this project without them?"),
+                    QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
+                    return False
             project_data = self._snapshot(path.parent)
             previous = path.is_file()
             saved_path = self._project_service.save_project(project_data, path)
             archived = not previous or self._archive_previous(saved_path)
             self._current_project_path = saved_path
+            self.skipped_points = []
+            if hasattr(self._parent, "extra_actions"):
+                from rme_mapper.ui.workspace_actions import remember_view
+                remember_view(self._parent, saved_path)
             self._project_loaded = True
             self.set_modified(False)
             if hasattr(self._point_controller, "undo_manager"):
@@ -388,6 +401,10 @@ class ProjectController(QObject):
             return False
 
         self._current_project_path = path
+        if hasattr(self._parent, "extra_actions"):
+            from rme_mapper.ui.workspace_actions import remember_view
+            QTimer.singleShot(400, self._parent, lambda: remember_view(self._parent, path, True)
+                              if self.current_project_path == path else None)
         self._project_loaded = True
         self.set_modified(False)
         if hasattr(self._point_controller, "undo_manager"):
@@ -397,7 +414,12 @@ class ProjectController(QObject):
         if self._settings_service:
             self._settings_service.add_recent_project(str(path))
             self._settings_service.set_last_project_directory(str(path))
-        self._set_status(tr("status.project_opened", name=path.name), 3000)
+        if self.skipped_points:
+            from rme_mapper.ui.attachments import words
+            self._set_status(words("Часть точек пропущена. Откройте «Инструменты» → «Проверить проект».",
+                                   "Some points were skipped. Use Tools → Check project."), 12000)
+        else:
+            self._set_status(tr("status.project_opened", name=path.name), 3000)
         logger.info("Проект открыт: %s (%d точек)", path, len(project.points))
         return True
 
@@ -422,6 +444,8 @@ class ProjectController(QObject):
         from rme_mapper.services.runtime_capabilities import RuntimeCapabilities
 
         overlay_base = path.parent if path else get_project_root()
+        for point in project.points:
+            point.attachments = [str(overlay_base / name) for name in point.attachments]
         restored_overlays = copy.deepcopy(project.map.raster_overlays)
         for item in restored_overlays:
             if not item.get("path"):
@@ -579,6 +603,7 @@ class ProjectController(QObject):
 
     def apply_project_data(self, project: ProjectData) -> None:
         """Восстановление состояния карты, видимости слоев, точек, зон и групп из проекта."""
+        self.skipped_points = list(getattr(project, "skipped_points", []))
         # 1. Очищаем существующие точки и группы
         self._point_controller.clear_all_points()
         if self._group_controller:
