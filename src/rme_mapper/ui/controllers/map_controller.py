@@ -398,7 +398,11 @@ class MapController(QObject):
                     self._handle_map_load_error(err_msg, err_msg)
                     return
 
-                rgba_preview, meta = rb.read_preview(path, max_dimension=4096)
+                # The full-resolution window provider takes over on zoom.
+                viewport=self._map_canvas.viewport()
+                longest=max(viewport.width(),viewport.height())
+                preview_side=max(1536,min(4096,round(longest*viewport.devicePixelRatioF()*1.5)))
+                rgba_preview, meta = rb.read_preview(path, max_dimension=preview_side)
                 affine_coeffs = meta["transform"]
                 full_size = (info["width"], info["height"])
 

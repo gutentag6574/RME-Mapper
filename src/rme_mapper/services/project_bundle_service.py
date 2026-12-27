@@ -113,8 +113,10 @@ def create_project_bundle(
         overlay["path"] = archive_name
 
     attached = {}
-    for point in result.points:
-        for i, raw in enumerate(point.attachments):
+    from itertools import chain
+    for paths in chain((p.attachments for p in result.points),
+                       (s.get("attachments", []) for s in result.map.annotations)):
+        for i, raw in enumerate(paths):
             source = _resolve_source_path(raw, candidate_dirs)
             if not source.is_file():
                 raise FileNotFoundError(str(source))
@@ -123,7 +125,7 @@ def create_project_bundle(
             if source not in attached:
                 attached[source] = f"attachments/{len(attached)}/{source.name}"
                 files.append((source, attached[source]))
-            point.attachments[i] = attached[source]
+            paths[i] = attached[source]
 
     if preview and not preview(files + overlay_files):
         return None

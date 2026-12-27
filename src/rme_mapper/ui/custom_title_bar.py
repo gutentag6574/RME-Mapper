@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
     QApplication,
     QHBoxLayout,
     QLabel,
-    QMenuBar,
+    QMenuBar, QToolButton,
     QPushButton,
     QSizePolicy,
     QWidget,
@@ -253,7 +253,7 @@ class ElidedTitle(QLabel):
 class CustomTitleBar(QWidget):
     """Единая верхняя панель с иконкой, меню, заголовком проекта и кнопками окна."""
 
-    TITLE_BAR_HEIGHT = 34
+    TITLE_BAR_HEIGHT = 44
 
     def __init__(self, parent_window: QWidget) -> None:
         super().__init__(parent_window)
@@ -271,7 +271,7 @@ class CustomTitleBar(QWidget):
         layout.setSpacing(6)
 
         self.icon_label = QLabel(self)
-        self.icon_label.setFixedSize(18, 18)
+        self.icon_label.setFixedSize(26, 26)
         self.icon_label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         self._load_app_icon()
         layout.addWidget(self.icon_label)
@@ -294,7 +294,12 @@ class CustomTitleBar(QWidget):
 
         layout.addStretch(1)
 
-        btn_size = QSize(44, self.TITLE_BAR_HEIGHT)
+        self.settings=QToolButton(self)
+        self.settings.setObjectName("settingsGear")
+        self.settings.setFixedSize(32,32)
+        self.settings.setIconSize(QSize(19,19))
+        layout.addWidget(self.settings)
+        btn_size = QSize(40, self.TITLE_BAR_HEIGHT)
         icon_size = QSize(12, 12)
 
         self.btn_minimize = QPushButton(self)
@@ -330,7 +335,7 @@ class CustomTitleBar(QWidget):
         for name in ("icon.png", "icon.ico"):
             candidate = res_dir / name
             if candidate.exists():
-                pix = QIcon(str(candidate)).pixmap(QSize(18, 18))
+                pix = QIcon(str(candidate)).pixmap(QSize(25, 25))
                 if not pix.isNull():
                     self.icon_label.setPixmap(pix)
                     return
@@ -386,7 +391,7 @@ class CustomTitleBar(QWidget):
         if QApplication.activePopupWidget() is not None:
             return True
 
-        for btn in (self.btn_minimize, self.btn_maximize, self.btn_close):
+        for btn in (self.settings,self.btn_minimize, self.btn_maximize, self.btn_close):
             if btn.rect().contains(btn.mapFromGlobal(global_pos)):
                 return True
 

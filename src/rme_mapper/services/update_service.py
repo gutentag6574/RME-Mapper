@@ -369,6 +369,10 @@ def check_authenticode_signature(file_path: Path) -> tuple[bool, str, str]:
 
     env = os.environ.copy()
     env["RME_SIG_TARGET"] = str(resolved)
+    # Windows PowerShell must load its own Security module, even when launched by pwsh.
+    modules = Path(env.get("SystemRoot", r"C:\Windows")) / "System32/WindowsPowerShell/v1.0/Modules"
+    if modules.is_dir():
+        env["PSModulePath"] = str(modules)
     ps_cmd = (
         "$sig = Get-AuthenticodeSignature -LiteralPath $env:RME_SIG_TARGET; "
         "[PSCustomObject]@{"

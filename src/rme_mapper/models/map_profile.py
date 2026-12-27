@@ -42,6 +42,7 @@ class MapProfile:
 
     raster_overlays: list[dict[str, Any]] = field(default_factory=list)
     annotations: list[dict[str, Any]] = field(default_factory=list)
+    drawing_folders: list[str] = field(default_factory=list)
     bookmarks: list[dict[str, Any]] = field(default_factory=list)
 
     metadata_version: int = 1
@@ -110,6 +111,7 @@ class MapProfile:
             "raster_overlays": [dict(item) for item in self.raster_overlays],
             "bookmarks": [dict(item) for item in self.bookmarks],
             "annotations": [dict(item) for item in self.annotations],
+            "drawing_folders": list(self.drawing_folders),
         }
         if self.extent is not None:
             data["extent"] = dict(self.extent)
@@ -248,6 +250,7 @@ class MapProfile:
             transformation_type=transformation_type,
             raster_overlays=[dict(item) for item in data.get("raster_overlays", []) if isinstance(item, dict)],
             bookmarks=[dict(item) for item in data.get("bookmarks", []) if isinstance(item, dict)],
+            drawing_folders=[s for s in data.get("drawing_folders",[]) if isinstance(s,str)],
             annotations=[dict(item) for item in data.get("annotations",[]) if isinstance(item,dict)],
             metadata_version=version,
         )

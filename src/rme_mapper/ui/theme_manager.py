@@ -16,38 +16,38 @@ logger = logging.getLogger("rme_mapper.ui.theme")
 
 # Цветовая палитра светлой темы
 class LightPalette:
-    BG_APP = "#F1F5F7"
+    BG_APP = "#F3F5FA"
     BG_PANEL = "#FFFFFF"
-    BG_HOVER = "#F1F5F9"
-    BG_ACTIVE = "#E2E8F0"
-    BORDER = "#D7E1E5"
-    BORDER_HOVER = "#94A3B8"
-    BORDER_FOCUS = "#08786F"
-    TEXT_PRIMARY = "#162E3E"
-    TEXT_SECONDARY = "#516B7B"
-    TEXT_MUTED = "#657F8C"
+    BG_HOVER = "#F1F3FB"
+    BG_ACTIVE = "#E3E7F2"
+    BORDER = "#DFE3EE"
+    BORDER_HOVER = "#98A1B8"
+    BORDER_FOCUS = "#5456C9"
+    TEXT_PRIMARY = "#1E2544"
+    TEXT_SECONDARY = "#576281"
+    TEXT_MUTED = "#707B95"
     TEXT_DISABLED = "#A0AEC0"
-    ACCENT = "#08786F"
-    ACCENT_HOVER = "#07645E"
-    PRIMARY_BTN_BG = "#08786F"
-    PRIMARY_BTN_HOVER = "#07645E"
-    ACCENT_PRESSED = "#10534F"
-    ACCENT_LIGHT = "#E1F4F0"
+    ACCENT = "#5456C9"
+    ACCENT_HOVER = "#4546BA"
+    PRIMARY_BTN_BG = "#5456C9"
+    PRIMARY_BTN_HOVER = "#4546BA"
+    ACCENT_PRESSED = "#333587"
+    ACCENT_LIGHT = "#EBEDFF"
     DANGER = "#DC2626"
     DANGER_HOVER = "#B91C1C"
     DANGER_LIGHT = "#FEF2F2"
-    SELECTION_BG = "#CBEDE6"
-    SELECTION_TEXT = "#114A47"
-    SPLITTER_HANDLE = "#D7E1E5"
-    SPLITTER_HANDLE_HOVER = "#08786F"
-    CANVAS_BG = "#EDF3F5"
-    GRIDLINE = "#F1F5F9"
-    ACCENT_BORDER = "#9CD4CA"
-    ACCENT_HOVER_BG = "#D2F0EA"
+    SELECTION_BG = "#E2E6FF"
+    SELECTION_TEXT = "#373B94"
+    SPLITTER_HANDLE = "#DFE3EE"
+    SPLITTER_HANDLE_HOVER = "#5456C9"
+    CANVAS_BG = "#E8EBF3"
+    GRIDLINE = "#F1F3FB"
+    ACCENT_BORDER = "#B9C1FF"
+    ACCENT_HOVER_BG = "#E0E5FF"
     SCROLLBAR_HANDLE = "#CBD5E1"
-    SCROLLBAR_HOVER = "#94A3B8"
-    HEADER_HIGHLIGHT_BG = "#C9EDE5"
-    SECTION_TITLE = "#475569"
+    SCROLLBAR_HOVER = "#98A1B8"
+    HEADER_HIGHLIGHT_BG = "#DCE2FF"
+    SECTION_TITLE = "#424D67"
     STATUS_OK = "#15803D"
     STATUS_ERR = "#DC2626"
     STATUS_WARN = "#B45309"
@@ -234,7 +234,7 @@ class ThemeManager:
 
     def get_stylesheet(self, theme: str | None = None) -> str:
         palette = self.get_palette(theme)
-        return get_light_stylesheet(palette) + get_shared_widget_stylesheet(palette)
+        return get_light_stylesheet(palette) + get_shared_widget_stylesheet(palette) + studio_styles(palette)
 
     def apply_theme(self, target: Any, theme: str = THEME_LIGHT) -> None:
         """Применить выбранную тему оформления к приложению или окну."""
@@ -298,32 +298,32 @@ def get_theme_manager() -> ThemeManager:
 
 
 class DarkPalette(LightPalette):
-    BORDER_FOCUS = "#5DD8C7"
+    BORDER_FOCUS = "#ADB7FF"
     BG_APP = "#111827"
-    BG_PANEL = "#1F2937"
-    BG_HOVER = "#293548"
-    BG_ACTIVE = "#334155"
-    BORDER = "#475569"
-    TEXT_PRIMARY = "#F1F5F9"
+    BG_PANEL = "#1C2336"
+    BG_HOVER = "#28314A"
+    BG_ACTIVE = "#303951"
+    BORDER = "#424D67"
+    TEXT_PRIMARY = "#F1F3FB"
     TEXT_SECONDARY = "#CBD5E1"
-    TEXT_MUTED = "#94A3B8"
-    TEXT_DISABLED = "#94A3B8"
-    ACCENT = "#72DFCE"
-    PRIMARY_BTN_BG = "#08786F"
-    PRIMARY_BTN_HOVER = "#08867D"
-    ACCENT_LIGHT = "#154445"
-    SELECTION_BG = "#10534F"
+    TEXT_MUTED = "#98A1B8"
+    TEXT_DISABLED = "#98A1B8"
+    ACCENT = "#ADB7FF"
+    PRIMARY_BTN_BG = "#5456C9"
+    PRIMARY_BTN_HOVER = "#686ADD"
+    ACCENT_LIGHT = "#303960"
+    SELECTION_BG = "#333587"
     SELECTION_TEXT = "#FFFFFF"
     DANGER_LIGHT = "#450A0A"
     DANGER = "#FCA5A5"
-    SPLITTER_HANDLE = "#475569"
-    CANVAS_BG = "#0F172A"
-    GRIDLINE = "#334155"
-    ACCENT_BORDER = "#07645E"
-    ACCENT_HOVER_BG = "#10534F"
-    SCROLLBAR_HANDLE = "#475569"
+    SPLITTER_HANDLE = "#424D67"
+    CANVAS_BG = "#101629"
+    GRIDLINE = "#303951"
+    ACCENT_BORDER = "#4546BA"
+    ACCENT_HOVER_BG = "#333587"
+    SCROLLBAR_HANDLE = "#424D67"
     SCROLLBAR_HOVER = "#64748B"
-    HEADER_HIGHLIGHT_BG = "#154445"
+    HEADER_HIGHLIGHT_BG = "#303960"
     SECTION_TITLE = "#CBD5E1"
     STATUS_OK = "#4ADE80"
     STATUS_ERR = "#FCA5A5"
@@ -383,4 +383,112 @@ def get_shared_widget_stylesheet(c):
     QListWidget#settingsNavList::item:hover {{ background: {c.BG_HOVER}; }}
     QListWidget#settingsNavList::item:selected {{ background: {c.ACCENT_LIGHT}; color: {c.ACCENT}; }}
     QFrame#updateNotificationBanner {{ background: {c.ACCENT_LIGHT}; border-radius: 6px; }}
+    """
+
+def studio_styles(c):
+    """Shell, launcher and form controls use the same scale and state colors."""
+    return f"""
+    QMainWindow, QDialog, QWizard, QWizardPage, QWidget#launcherHost, QFrame#startPaper,
+    QScrollArea#startScroll, QFrame#mapCanvasEmptyOverlay {{ background: {c.BG_APP}; }}
+    QWidget#customTitleBar, QMenuBar#titleBarMenuBar {{
+        background:{c.BG_PANEL}; border:0; border-bottom:1px solid {c.BORDER};
+    }}
+    QMenuBar#titleBarMenuBar::item {{ font-weight:500; color:{c.TEXT_PRIMARY};
+        padding:7px 10px; margin:4px 1px; border-radius:7px; }}
+    QMenuBar#titleBarMenuBar::item:selected, QMenuBar#titleBarMenuBar::item:pressed {{
+        color:{c.ACCENT}; background:{c.ACCENT_LIGHT}; }}
+    QLabel#titleBarTitleLabel {{font-size:12px; color:{c.TEXT_SECONDARY};font-weight:500;}}
+    QToolButton#settingsGear {{background:transparent; border:0; border-radius:8px; padding:2px;}}
+    QToolButton#settingsGear:hover {{background:{c.BG_ACTIVE};}}
+    QMenu {{ border:1px solid {c.BORDER}; padding:6px; border-radius:9px; }}
+    QMenu::item {{ min-height:20px; padding:7px 19px 7px 12px; border-radius:6px; }}
+    QMenu::separator {{ margin:5px 10px; background:{c.BORDER}; }}
+    QToolTip {{padding:6px 10px; background:#19213a; color:#f4f6ff; border:1px solid #343f63;}}
+    QToolBar#mainToolBar {{background:#1b2440; padding:10px 7px; spacing:4px; border:0;}}
+    QToolBar#mainToolBar::separator {{height:1px; background:#364161; margin:6px 4px;}}
+    QToolBar#mainToolBar QToolButton {{padding:0; border:0; border-radius:9px; background:transparent;}}
+    QToolBar#mainToolBar QToolButton:hover, QToolBar#mainToolBar QToolButton:pressed {{
+        background:#354268; }}
+    QToolBar#mainToolBar QToolButton#pointTool, QToolBar#mainToolBar QToolButton:checked {{
+        background:#6062df; border:none; }}
+    QToolBar#mainToolBar QToolButton#pointTool:hover {{background:#7778ee;}}
+    QToolBar#mainToolBar QToolButton::menu-indicator, QToolBar#mainToolBar QToolButton#pointTool::menu-arrow {{
+        image:none; width:0px; height:0px; }}
+    QToolBar#mainToolBar QToolButton#pointTool::menu-button {{
+        width:9px; background:transparent; border:none; }}
+    QToolBar#mainToolBar QToolButton#pointTool::menu-button:hover {{background:#8587ed;}}
+    QWidget#leftPanel, QWidget#pointsPanel, QWidget#propertiesPanel {{
+        background:{c.BG_PANEL}; border:0; }}
+    QWidget#centerPanel {{background:{c.BG_APP};}}
+    QLabel#panelHeading {{ font-size:17px; font-weight:700; color:{c.TEXT_PRIMARY}; padding:3px 4px; }}
+    QLabel#mapTitle {{ font-weight:600; font-size:13px; padding:0 6px; color:{c.TEXT_PRIMARY}; }}
+    QFrame#launcherCard {{ background:{c.BG_PANEL}; border:1px solid {c.BORDER}; border-radius:15px; }}
+    QLabel#launcherHeading, QLabel#emptySectionLabel {{
+        font-size:19px; font-weight:600; color:{c.TEXT_PRIMARY}; padding:0; }}
+    QFrame#dropMap {{background:{c.BG_APP}; border:1px dashed {c.ACCENT_BORDER}; border-radius:12px; }}
+    QPushButton#notesLink {{ text-align:left; font-weight:600; color:{c.ACCENT}; background:transparent;
+        border:0; padding:7px 2px; }}
+    QPushButton#notesLink:hover {{color:{c.ACCENT};text-decoration:underline;}}
+    QPushButton#btnOpenMapCanvas,QPushButton#btnOpenProjectEmpty,QPushButton#btnOnline {{
+        min-height:37px; border-radius:10px; padding:7px 16px; font-weight:600; font-size:14px; }}
+    QPushButton#recentFileLink {{border:0; border-radius:9px; padding:3px 6px; color:{c.TEXT_PRIMARY}; }}
+    QFrame#zoomControls, QWidget#measurementHUD {{ border-radius:11px; border:1px solid {c.BORDER}; }}
+    QFrame#zoomControls QPushButton:hover, QWidget#measurementHUD QToolButton:hover {{
+        background:{c.ACCENT_LIGHT}; color:{c.ACCENT}; }}
+    QTabWidget::pane {{ border:1px solid {c.BORDER}; border-radius:11px; background:{c.BG_PANEL}; }}
+    QTabBar {{background:transparent; border:0;}}
+    QTabBar::tab {{ color:{c.TEXT_SECONDARY}; background:transparent; margin:1px 2px 6px 0px;
+                    border:1px solid transparent; border-radius:7px; font-weight:500; padding:7px 11px; }}
+    QTabBar::tab:hover {{ background:{c.BG_HOVER};color:{c.TEXT_PRIMARY}; }}
+    QTabBar::tab:selected {{ border:1px solid {c.ACCENT_BORDER}; background:{c.ACCENT_LIGHT};
+                            font-weight:600; color:{c.ACCENT}; }}
+    QTabWidget#navigator QTabBar::tab {{ padding:7px 4px; font-size:12px; }}
+    QTabWidget#navigator QTabBar::tab:selected {{ border:1px solid transparent; }}
+    QSplitter::handle {{ background:{c.BORDER}; }}
+    QSplitter::handle:hover {{background:{c.ACCENT_BORDER};}}
+    QSplitter::handle:horizontal {{width:2px;}}
+    QSplitter::handle:vertical {{height:2px;}}
+    QGroupBox {{background:{c.BG_PANEL}; border:1px solid {c.BORDER};
+                border-radius:11px; padding:15px 12px 12px; margin-top:14px; font-weight:600; }}
+    QGroupBox::title {{color:{c.TEXT_PRIMARY}; padding:1px 6px; left:12px; font-weight:600; }}
+    QCheckBox, QRadioButton {{spacing:8px;}}
+    QCheckBox::indicator, QRadioButton::indicator, QTreeWidget::indicator, QListWidget::indicator {{
+        width:15px;height:15px; }}
+    QPushButton {{border-radius:8px; padding:5px 13px; font-weight:500;}}
+    QDialog QPushButton:default, QPushButton#primaryAccentBtn:enabled, QPushButton#btnAddPoint:enabled {{
+        color:white; background:{c.PRIMARY_BTN_BG}; border:1px solid {c.PRIMARY_BTN_BG}; font-weight:600; }}
+    QPushButton#btnAddPoint:enabled:hover, QDialog QPushButton:default:hover {{
+        background:{c.PRIMARY_BTN_HOVER}; }}
+    QPushButton#lockPoint, QPushButton#btnEditPoint, QPushButton#btnDeletePoint {{
+        font-size:12px; padding:2px 8px; }}
+    QLabel#pointCountLabel, QLabel#activeToolPill {{font-weight:600; font-size:12px; padding:4px 9px;
+        background:{c.ACCENT_LIGHT};color:{c.ACCENT};border-radius:7px;}}
+    QDialog QToolButton {{padding:3px; border:1px solid {c.BORDER}; border-radius:6px; background:{c.BG_PANEL}; }}
+    QDialog QToolButton:hover {{background:{c.ACCENT_LIGHT};}}
+    QKeySequenceEdit, QDateEdit, QTimeEdit, QTextBrowser {{background:{c.BG_PANEL};border:1px solid {c.BORDER};
+        border-radius:8px; padding:6px; color:{c.TEXT_PRIMARY};}}
+    QLineEdit, QComboBox,QSpinBox,QDoubleSpinBox,QTextEdit,QPlainTextEdit {{border-radius:8px;}}
+    QLineEdit:hover, QComboBox:hover,QSpinBox:hover,QDoubleSpinBox:hover,QTextEdit:hover,QPlainTextEdit:hover {{
+        border-color:{c.BORDER_HOVER}; }}
+    QLineEdit:focus,QComboBox:focus,QSpinBox:focus,QDoubleSpinBox:focus,QTextEdit:focus,QPlainTextEdit:focus {{
+        border-color:{c.ACCENT}; }}
+    QComboBox {{padding-right:22px;}}
+    QLineEdit#locatorInput,QComboBox#locatorMode {{min-height:22px; padding-top:6px; padding-bottom:6px;}}
+    QTableView,QTreeView,QListView {{color:{c.TEXT_PRIMARY};background:{c.BG_PANEL}; border:1px solid {c.BORDER};
+        border-radius:9px;outline:0; gridline-color:{c.GRIDLINE}; alternate-background-color:{c.BG_APP};}}
+    QTreeWidget#objectBrowser {{border:none; padding:0;}}
+    QTreeWidget#objectBrowser::item {{padding:6px 2px;}}
+    QTreeWidget::item:hover,QTableView::item:hover,QListWidget::item:hover {{ background:{c.BG_HOVER}; }}
+    QTreeWidget::item:selected, QTableWidget::item:selected,QListWidget::item:selected {{
+        background:{c.SELECTION_BG};color:{c.SELECTION_TEXT};}}
+    QHeaderView::section {{background:{c.BG_HOVER}; color:{c.TEXT_SECONDARY}; padding:7px;
+        font-weight:600; border:none; border-bottom:1px solid {c.BORDER}; }}
+    QHeaderView::section:hover {{ color:{c.ACCENT};background:{c.ACCENT_LIGHT};}}
+    QListWidget#settingsNavList {{ padding:7px; border-radius:12px; }}
+    QListWidget#settingsNavList::item {{padding:8px; border-radius:8px; margin:1px; }}
+    QListWidget#settingsNavList::item:selected {{background:{c.ACCENT_LIGHT};color:{c.ACCENT};font-weight:600;}}
+    QProgressBar {{border:0; background:{c.BG_ACTIVE}; text-align:center; min-height:12px;
+        border-radius:6px; color:{c.TEXT_PRIMARY}; }}
+    QProgressBar::chunk {{background:{c.ACCENT_BORDER}; border-radius:6px; }}
+    QStatusBar {{padding:2px 5px; background:{c.BG_PANEL};}}
     """

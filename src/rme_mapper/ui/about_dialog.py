@@ -40,117 +40,80 @@ class AboutDialog(QDialog):
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self.resize(520, 380)
+        self.resize(552, 406)
         self.setModal(True)
 
         self._setup_ui()
         self.retranslate_ui()
 
     def _setup_ui(self) -> None:
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(24, 24, 24, 20)
-        layout.setSpacing(16)
-
-        # 1. Заголовок и версия
-        header_layout = QVBoxLayout()
-        header_layout.setSpacing(4)
-
-        self.title_label = QLabel(APP_NAME, self)
-        title_font = QFont()
-        title_font.setPointSize(16)
-        title_font.setBold(True)
-        self.title_label.setFont(title_font)
-        self.title_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        header_layout.addWidget(self.title_label)
-
-        self.version_label = QLabel(f"Версия {APP_VERSION}", self)
-        version_font = QFont()
-        version_font.setPointSize(10)
-        version_font.setBold(True)
-        self.version_label.setFont(version_font)
-        self.version_label.setStyleSheet("color: #4A90E2;")
-        self.version_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        header_layout.addWidget(self.version_label)
-
-        layout.addLayout(header_layout)
-
-        # Разделитель
-        sep1 = QFrame(self)
-        sep1.setFrameShape(QFrame.Shape.HLine)
-        sep1.setFrameShadow(QFrame.Shadow.Sunken)
-        layout.addWidget(sep1)
-
-        # 2. Описание программы
-        self.desc_label = QLabel("", self)
+        from rme_mapper.ui.atlas_art import Panorama
+        from rme_mapper.ui.attachments import words
+        from PySide6.QtWidgets import QGridLayout
+        from PySide6.QtGui import QIcon
+        from pathlib import Path
+        self.setWindowIcon(QIcon(str(Path(__file__).parents[1]/"resources/icon.png")))
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0,0,0,0)
+        outer.setSpacing(0)
+        banner = Panorama(self,rounded=False)
+        banner.setFixedHeight(118)
+        header = QVBoxLayout(banner)
+        header.setContentsMargins(26,22,22,20)
+        self.title_label = QLabel(APP_NAME)
+        self.title_label.setStyleSheet("font: bold 23px 'Segoe UI'; color: white; background: transparent")
+        self.version_label = QLabel()
+        self.version_label.setStyleSheet("font-weight:600; color:#d5ddff; background:transparent")
+        header.addWidget(self.title_label)
+        header.addWidget(self.version_label)
+        outer.addWidget(banner)
+        body = QVBoxLayout()
+        body.setContentsMargins(26,18,26,18)
+        body.setSpacing(15)
+        outer.addLayout(body)
+        self.desc_label = QLabel()
         self.desc_label.setWordWrap(True)
-        self.desc_label.setAlignment(Qt.AlignmentFlag.AlignJustify)
-        layout.addWidget(self.desc_label)
-
-        # Разделитель
-        sep2 = QFrame(self)
-        sep2.setFrameShape(QFrame.Shape.HLine)
-        sep2.setFrameShadow(QFrame.Shadow.Sunken)
-        layout.addWidget(sep2)
-
-        # 3. Сведения об авторе и контакты
-        author_layout = QVBoxLayout()
-        author_layout.setSpacing(8)
-
-        # Автор и разработчик
-        author_box = QHBoxLayout()
-        self.author_title_label = QLabel("Автор и разработчик:", self)
-        self.author_title_label.setStyleSheet("font-weight: bold;")
-        self.author_val_label = QLabel(AUTHOR_NAME, self)
-        author_box.addWidget(self.author_title_label)
-        author_box.addWidget(self.author_val_label)
-        author_box.addStretch()
-        author_layout.addLayout(author_box)
-
-        # Telegram
-        tg_box = QHBoxLayout()
-        self.tg_title_label = QLabel("Telegram:", self)
-        self.tg_title_label.setStyleSheet("font-weight: bold;")
-        tg_box.addWidget(self.tg_title_label)
-
-        tg_url = format_telegram_url(AUTHOR_TELEGRAM)
-        if tg_url:
-            self.tg_label = QLabel(f'<a href="{tg_url}">{AUTHOR_TELEGRAM}</a>', self)
-            self.tg_label.setOpenExternalLinks(False)
-            self.tg_label.linkActivated.connect(self._open_telegram_url)
-        else:
-            self.tg_label = QLabel(AUTHOR_TELEGRAM, self)
-
-        tg_box.addWidget(self.tg_label)
-        tg_box.addStretch()
-        author_layout.addLayout(tg_box)
-
-        # Email
-        email_box = QHBoxLayout()
-        self.email_title_label = QLabel("Электронная почта:", self)
-        self.email_title_label.setStyleSheet("font-weight: bold;")
-        email_box.addWidget(self.email_title_label)
-        self.email_label = QLabel(f'<a href="mailto:{AUTHOR_EMAIL}">{AUTHOR_EMAIL}</a>', self)
+        body.addWidget(self.desc_label)
+        card = QFrame()
+        card.setObjectName("contactCard")
+        card.setStyleSheet("#contactCard {border:1px solid rgba(125,155,168,95);border-radius:10px;}")
+        grid = QGridLayout(card)
+        grid.setContentsMargins(15,13,15,13)
+        grid.setSpacing(10)
+        self.author_title_label, self.author_val_label = QLabel(), QLabel(AUTHOR_NAME)
+        self.author_val_label.setStyleSheet("font-weight:600")
+        self.tg_title_label, self.email_title_label = QLabel(), QLabel()
+        accent = "#abb4ff" if self.palette().window().color().lightness()<128 else "#4b50bd"
+        self.tg_label = QLabel(f'<a style="color:{accent}" href="{format_telegram_url(AUTHOR_TELEGRAM)}">{AUTHOR_TELEGRAM}</a>')
+        self.tg_label.linkActivated.connect(self._open_telegram_url)
+        self.email_label = QLabel(f'<a style="color:{accent}" href="mailto:{AUTHOR_EMAIL}">{AUTHOR_EMAIL}</a>')
         self.email_label.setOpenExternalLinks(True)
-        email_box.addWidget(self.email_label)
-        email_box.addStretch()
-        author_layout.addLayout(email_box)
+        for i,(label,value) in enumerate(((self.author_title_label,self.author_val_label),
+                (self.tg_title_label,self.tg_label),(self.email_title_label,self.email_label))):
+            grid.addWidget(label,i,0)
+            grid.addWidget(value,i,1)
+            value.setTextInteractionFlags(Qt.TextBrowserInteraction)
+        body.addWidget(card)
+        self.copyright_label = QLabel(COPYRIGHT_TEXT)
+        self.copyright_label.setStyleSheet("font-size:11px")
+        body.addWidget(self.copyright_label)
+        body.addStretch()
+        footer = QHBoxLayout()
+        notes = QPushButton(words("Что нового","What's new"))
+        notes.clicked.connect(self.show_notes)
+        footer.addWidget(notes)
+        footer.addStretch()
+        self.close_btn = QPushButton()
+        self.close_btn.setDefault(True)
+        self.close_btn.clicked.connect(self.accept)
+        footer.addWidget(self.close_btn)
+        body.addLayout(footer)
 
-        # Авторские права
-        self.copyright_label = QLabel(COPYRIGHT_TEXT, self)
-        self.copyright_label.setStyleSheet("color: #666666; font-size: 11px;")
-        author_layout.addWidget(self.copyright_label)
-
-        layout.addLayout(author_layout)
-
-        layout.addStretch()
-
-        # 4. Кнопка закрытия
-        button_box = QDialogButtonBox(QDialogButtonBox.StandardButton.Close, self)
-        self.close_btn = button_box.button(QDialogButtonBox.StandardButton.Close)
-        if self.close_btn:
-            self.close_btn.setText("Закрыть")
-        button_box.rejected.connect(self.reject)
-        layout.addWidget(button_box)
+    def show_notes(self):
+        from rme_mapper.ui.update_controller import ReleaseNotesDialog
+        dlg=ReleaseNotesDialog(parent=self)
+        dlg.exec()
+        dlg.deleteLater()
 
     def retranslate_ui(self) -> None:
         """Обновление локализованных надписей диалога при переключении языка."""

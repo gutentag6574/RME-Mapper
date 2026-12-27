@@ -37,6 +37,6 @@ def annotation_path(record, target_crs, scene=True):
             path.moveTo(x, y)
         else:
             path.lineTo(x, y)
-    if record["kind"] == "polygon":
+    if record["kind"] == "polygon" or record.get("closed"):
         path.closeSubpath()
     return path

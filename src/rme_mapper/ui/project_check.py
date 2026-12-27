@@ -26,6 +26,10 @@ def project_issues(w):
         file = Path(overlay["path"])
         if not (base / file).is_file():
             yield t("Наложение", "Overlay"), str(file), None
+    for r in getattr(profile or missing, "annotations", []):
+        for raw in r.get("attachments",[]):
+            if not (base / raw).is_file():
+                yield t("Вложение","Attachment")+" — "+r.get("name",""), raw, None
     points = w._point_service.get_points()
     for p in points:
         if not valid_position(p):
@@ -57,6 +61,9 @@ def relink(w, changes):
     source = str(base / unsupported.relative_path) if unsupported and unsupported.relative_path else str(mc.map_path)
     for p in w._point_service.get_points():
         p.attachments = tuple(changes.get(raw, raw) for raw in p.attachments)
+    for r in getattr(profile or unsupported, "annotations", []):
+        if r.get("attachments"):
+            r["attachments"] = [changes.get(raw,raw) for raw in r["attachments"]]
     for layer in getattr(profile or unsupported, "raster_overlays", []):
         layer["path"] = changes.get(layer["path"],layer["path"])
     if source in changes:

@@ -9,6 +9,8 @@ from PySide6.QtSvg import QSvgRenderer
 # All endpoints use round caps. Redo is the same curve as undo, reflected
 # around x=12, so the two arrows always have identical weight and alignment.
 _PATHS = {
+    "pencil": "M4 16L16 4Q18 2 20 4Q22 6 20 8L8 20L3 21Z M14 6L18 10 M4 16L8 20 M13 21H21",
+    "settings": "M10 2H14L14.8 4.7L17 5.7L19.6 4.8L21.8 8.5L19.9 10.4V13.6L21.8 15.5L19.6 19.2L17 18.3L14.8 19.3L14 22H10L9.2 19.3L7 18.3L4.4 19.2L2.2 15.5L4.1 13.6V10.4L2.2 8.5L4.4 4.8L7 5.7L9.2 4.7Z M15.5 12A3.5 3.5 0 1 1 8.5 12A3.5 3.5 0 1 1 15.5 12Z",
     "lock": "M5 10H19V21H5Z M8 10V7A4 4 0 0 1 16 7V10 M12 14V17",
     "bookmark": "M5 4Q5 2 7 2H17Q19 2 19 4V22L12 17L5 22Z M9 9H15 M12 6V12",
     "open_map": "M2 5 9 2.5 15 5 22 2.5V19L15 21.5 9 19 2 21.5Z M9 2.5V19 M15 5V21.5",

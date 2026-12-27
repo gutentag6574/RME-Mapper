@@ -144,7 +144,12 @@ class MarkerPreviewWidget(QWidget):
 
         alpha = int(self.opacity * 255 / 100.0)
         painter.setBrush(QBrush(QColor(self.red, self.green, self.blue, alpha)))
-        painter.drawPath(path)
+        if self.symbol.startswith("png:"):
+            from .point_symbols import pixmap
+            size=int(min(self.size_val,48))
+            painter.drawPixmap(-size//2,-size//2,size,size,pixmap(self.symbol))
+        else:
+            painter.drawPath(path)
         painter.restore()
 
 
@@ -966,6 +971,9 @@ class PointDialog(QDialog):
         self.lon_dir_combo.setCurrentText("E" if point.longitude >= 0 else "W")
 
         # Маркер
+        if point.symbol.startswith("png:"):
+            from .attachments import words
+            self.symbol_combo.addItem(words("Значок","Icon"),point.symbol)
         idx = self.symbol_combo.findData(point.symbol)
         if idx >= 0:
             self.symbol_combo.setCurrentIndex(idx)

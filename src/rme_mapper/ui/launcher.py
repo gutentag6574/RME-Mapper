@@ -1,0 +1,125 @@
+"""Responsive project launcher with shortcuts and the recent file list."""
+from __future__ import annotations
+
+from PySide6.QtCore import Qt,QSize
+from PySide6.QtWidgets import (QFrame,QScrollArea,QVBoxLayout,QHBoxLayout,QLabel,QPushButton,QBoxLayout,
+                              QSizePolicy,QWidget)
+from rme_mapper.app_info import APP_NAME,APP_VERSION
+from .atlas_art import Panorama,DropMap
+from .attachments import words as t
+
+
+class Paper(QFrame):
+    def resizeEvent(self,event):
+        super().resizeEvent(event)
+        if hasattr(self,"columns"):
+            small=self.width()<720
+            self.columns.setDirection(QBoxLayout.TopToBottom if small else QBoxLayout.LeftToRight)
+            self.banner.setFixedHeight(max(142,min(int(self.width()*.26),252)))
+            self.copy.setContentsMargins(21 if small else 40,0,10,0)
+            self.brand.setStyleSheet("color:white;background:transparent;font:700 "+
+                ("23px" if small else "34px")+" 'Segoe UI'")
+            self.header.setVisible(not small)
+
+
+def setup(c):
+    c.empty_overlay=QFrame(c.viewport())
+    c.empty_overlay.setObjectName("mapCanvasEmptyOverlay")
+    outer=QVBoxLayout(c.empty_overlay)
+    outer.setContentsMargins(0,0,0,0)
+    scroll=QScrollArea()
+    scroll.setFrameShape(QFrame.NoFrame)
+    scroll.setWidgetResizable(True)
+    scroll.setObjectName("startScroll")
+    outer.addWidget(scroll)
+    host=QWidget()
+    host.setObjectName("launcherHost")
+    scroll.setWidget(host)
+    h=QHBoxLayout(host)
+    h.setContentsMargins(20,18,20,18)
+    h.addStretch()
+    paper=Paper()
+    paper.setMaximumWidth(1100)
+    paper.setMinimumWidth(300)
+    paper.setObjectName("startPaper")
+    h.addWidget(paper,100)
+    h.addStretch()
+    content=QVBoxLayout(paper)
+    content.setContentsMargins(0,0,0,0)
+    content.setSpacing(22)
+    content.addStretch()
+    c.terrain=paper.banner=Panorama()
+    c.terrain.setFixedHeight(205)
+    content.addWidget(c.terrain)
+    hero=paper.copy=QVBoxLayout(c.terrain)
+    hero.setSpacing(9)
+    hero.addStretch()
+    c.empty_title_lbl=paper.brand=QLabel(APP_NAME)
+    hero.addWidget(c.empty_title_lbl)
+    version=paper.header=QLabel("DESKTOP    /    "+APP_VERSION)
+    version.setStyleSheet("color:#d8deff;background:transparent;font:600 12px 'Segoe UI';letter-spacing:1px")
+    hero.addWidget(version)
+    hero.addStretch()
+    c.empty_status_lbl=QLabel(paper)
+    c.empty_status_lbl.hide()
+    columns=paper.columns=QBoxLayout(QBoxLayout.LeftToRight)
+    columns.setSpacing(20)
+    content.addLayout(columns)
+    def section():
+        card=QFrame()
+        card.setObjectName("launcherCard")
+        columns.addWidget(card,1)
+        layout=QVBoxLayout(card)
+        layout.setContentsMargins(22,18,22,22)
+        layout.setSpacing(9)
+        heading=QLabel()
+        heading.setObjectName("launcherHeading")
+        layout.addWidget(heading)
+        layout.addSpacing(4)
+        return card,layout,heading
+    card,layout,c.start_heading=section()
+    c.btn_open_map=QPushButton(card)
+    c.btn_open_map.setObjectName("btnOpenMapCanvas")
+    c.btn_online=QPushButton(card)
+    c.btn_online.setObjectName("btnOnline")
+    c.btn_open_project=QPushButton(card)
+    c.btn_open_project.setObjectName("btnOpenProjectEmpty")
+    c.btn_open_project.clicked.connect(c.open_project_requested.emit)
+    for button in (c.btn_open_map,c.btn_online,c.btn_open_project):
+        button.setIconSize(QSize(22,22))
+        button.setCursor(Qt.PointingHandCursor)
+        layout.addWidget(button)
+    c.refresh_control_icons("#5456cc")
+    c.launcher_notes=QPushButton()
+    c.launcher_notes.setObjectName("notesLink")
+    c.launcher_notes.setCursor(Qt.PointingHandCursor)
+    layout.addWidget(c.launcher_notes,1)
+    layout.addStretch()
+    card,layout,c.empty_recent_title_lbl=section()
+    c.recent_files_box=QFrame(card)
+    c.recent_files_box.setObjectName("emptyRecentBox")
+    c._recent_layout=QVBoxLayout(c.recent_files_box)
+    c._recent_layout.setContentsMargins(0,0,0,0)
+    c._recent_items_layout=QVBoxLayout()
+    c._recent_items_layout.setSpacing(2)
+    c._recent_layout.addLayout(c._recent_items_layout)
+    layout.addWidget(c.recent_files_box)
+    c.recent_files_box.hide()
+    c.drop_map=DropMap()
+    c.drop_map.setObjectName("dropMap")
+    c.drop_map.setMinimumHeight(190)
+    drop=QVBoxLayout(c.drop_map)
+    drop.setContentsMargins(15,76,15,0)
+    c.empty_dnd_lbl=QLabel()
+    c.empty_dnd_lbl.setObjectName("emptyHintLabel")
+    c.empty_dnd_lbl.setAlignment(Qt.AlignCenter)
+    c.empty_dnd_lbl.setWordWrap(True)
+    drop.addWidget(c.empty_dnd_lbl)
+    layout.addWidget(c.drop_map,1)
+    content.addStretch()
+    translate(c)
+
+
+def translate(c):
+    c.start_heading.setText(t("Начать работу","Get started"))
+    c.launcher_notes.setText(t("Что нового в ","What's new in ")+APP_VERSION+"  →")

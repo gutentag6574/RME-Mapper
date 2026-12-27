@@ -62,7 +62,7 @@ def test_main_window_creation(qapp):
 
 
 def test_main_window_menu_structure(qapp):
-    """Проверка структуры верхнего меню: Файл, Карта, Координаты, Импорт, Экспорт, Настройки."""
+    """Проверка пяти верхних меню и расположения вложенных разделов."""
     from rme_mapper.ui.main_window import MainWindow
 
     window = MainWindow()
@@ -70,9 +70,14 @@ def test_main_window_menu_structure(qapp):
     actions = menu_bar.actions()
     menu_titles = [action.text() for action in actions]
 
-    expected_menus = ["Файл", "Карта", "Координаты", "Импорт", "Экспорт", "Настройки"]
-    for expected in expected_menus:
-        assert expected in menu_titles, f"Меню '{expected}' не найдено в {menu_titles}"
+    assert menu_titles == ["Файл", "Правка", "Карта", "Объекты", "Вид"]
+    for parent, titles in (
+        (window.file_menu, {"Импорт", "Экспорт"}),
+        (window.tools_menu, {"Координаты", "Рисование"}),
+        (window.view_menu, {"Настройки"}),
+    ):
+        assert titles <= {action.text() for action in parent.actions() if action.menu()}
+    window.close()
 
 
 def test_main_window_panels_and_placeholders(qapp):

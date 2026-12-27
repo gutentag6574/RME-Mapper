@@ -446,6 +446,10 @@ class ProjectController(QObject):
         overlay_base = path.parent if path else get_project_root()
         for point in project.points:
             point.attachments = [str(overlay_base / name) for name in point.attachments]
+        from rme_mapper.models.project_data import attachment_paths
+        for shape in project.map.annotations:
+            if "attachments" in shape:
+                shape["attachments"] = [str(overlay_base / name) for name in attachment_paths(shape)]
         restored_overlays = copy.deepcopy(project.map.raster_overlays)
         for item in restored_overlays:
             if not item.get("path"):
@@ -483,6 +487,7 @@ class ProjectController(QObject):
             online_prof.raster_overlays = copy.deepcopy(restored_overlays)
             online_prof.bookmarks = copy.deepcopy(project.map.bookmarks)
             online_prof.annotations = copy.deepcopy(project.map.annotations)
+            online_prof.drawing_folders = list(project.map.drawing_folders)
             self._map_controller.load_map(online_prof)
             self.apply_project_data(project)
             return True
@@ -569,6 +574,7 @@ class ProjectController(QObject):
             target_profile.raster_overlays = copy.deepcopy(restored_overlays)
             target_profile.bookmarks = copy.deepcopy(project.map.bookmarks)
             target_profile.annotations = copy.deepcopy(project.map.annotations)
+            target_profile.drawing_folders = list(project.map.drawing_folders)
             self._unsupported_map_data = None
             self._map_controller.load_map(target_profile)
         elif target_map_path and target_map_path.exists():
@@ -590,6 +596,7 @@ class ProjectController(QObject):
                     raster_overlays=copy.deepcopy(restored_overlays),
                     bookmarks=copy.deepcopy(project.map.bookmarks),
                     annotations=copy.deepcopy(project.map.annotations),
+                    drawing_folders=list(project.map.drawing_folders),
                 )
                 self._map_controller.load_map(runtime_prof)
             else:

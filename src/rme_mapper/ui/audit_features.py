@@ -84,6 +84,8 @@ class AuditFeaturesMixin:
             return
         self.preferences_action.setText(tr("audit.preferences"))
         self.navigation_tabs.setTabText(self.navigation_tabs.indexOf(self.annotation_panel),tr("audit.tracks"))
+        if hasattr(self,"drawing"):
+            self.drawing.translate()
         self.remove_annotation_button.setText(tr("audit.remove_track"))
         self.field_import_action.setText(tr("audit.import_field"))
         self.navigate_edit.setPlaceholderText(tr("audit.search_hint"))
@@ -103,6 +105,14 @@ class AuditFeaturesMixin:
                 item.scene().removeItem(item)
         self._annotation_items=[]
         profile=self.map_controller.active_profile
+        if hasattr(self,"drawing"):
+            self.drawing.refresh()
+            # Preserve the row API used by older import and measurement commands.
+            self.annotation_list.blockSignals(True)
+            self.annotation_list.clear()
+            self.annotation_list.addItems([str(r.get("name","")) for r in self.drawing.records()])
+            self.annotation_list.blockSignals(False)
+            return
         self.annotation_list.blockSignals(True)
         self.annotation_list.clear()
         for record in getattr(profile,"annotations",[]):
@@ -260,8 +270,11 @@ class AuditFeaturesMixin:
         self.save_measurement_button.setEnabled(True)
 
     def save_last_measurement(self):
-        if self._last_measurement is not None:
+        if self._last_measurement is not None and self.save_measurement_button.isEnabled():
             self.add_annotation_batch([self._last_measurement],[])
+            self.map_canvas.remove_saved_measurement()
+            self.clear_measurements_action.setEnabled(self.map_canvas.has_measurements())
+            self._update_active_mode_indicator()
             self.save_measurement_button.setEnabled(False)
 
     def import_field_file(self, path=None):

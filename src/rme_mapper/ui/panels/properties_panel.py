@@ -31,6 +31,9 @@ SYMBOL_DISPLAY_NAMES = {
 
 def get_symbol_display_name(symbol: str) -> str:
     """Получение локализованного названия формы маркера."""
+    if symbol.startswith("png:"):
+        from rme_mapper.ui.attachments import words
+        return words("Значок","Icon")
     key = f"shape.{symbol}"
     ts = get_translation_service()
     if ts.has_translation(key):

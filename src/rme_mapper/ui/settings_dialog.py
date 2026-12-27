@@ -196,7 +196,7 @@ class SettingsDialog(QDialog):
         form.addRow(tr("settings.startup_behavior"), self.startup_behavior)
         layout.addWidget(grp_main)
 
-        grp_rec = QGroupBox(tr("audit.recovery"), page)
+        grp_rec = QGroupBox(tr("dialog.recovery_title"), page)
         rec_form = QFormLayout(grp_rec)
         rec_form.setSpacing(10)
 

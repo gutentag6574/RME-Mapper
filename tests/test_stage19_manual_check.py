@@ -258,7 +258,8 @@ def test_stage19_manual_check_comprehensive(qapp, default_gpkg, tmp_path):
     # =========================================================================
     set_language("en")
     window.retranslate_ui()
-    assert window.tools_menu.title() == "Tools"
+    assert window.tools_menu.title() == "Objects"
+    assert window.measure_tools.title() == "Measure"
     assert "distance" in window.measure_distance_action.text().lower()
     assert "area" in window.measure_area_action.text().lower()
     assert "clear" in window.clear_measurements_action.text().lower()
@@ -267,7 +268,8 @@ def test_stage19_manual_check_comprehensive(qapp, default_gpkg, tmp_path):
 
     set_language("ru")
     window.retranslate_ui()
-    assert window.tools_menu.title() == "Инструменты"
+    assert window.tools_menu.title() == "Объекты"
+    assert window.measure_tools.title() == "Измерить"
     assert "расстояние" in window.measure_distance_action.text().lower()
     assert "площадь" in window.measure_area_action.text().lower()
 

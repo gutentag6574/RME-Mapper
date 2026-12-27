@@ -326,6 +326,10 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
         self.retranslate_ui()
         from rme_mapper.ui.workspace_actions import setup
         setup(self)
+        from rme_mapper.ui.drawing_editor import DrawingEditor
+        self.drawing = DrawingEditor(self)
+        from .workspace_shell import assemble
+        assemble(self)
         self._update_window_title()
 
         # Проверка аварийного снимка при запуске
@@ -715,12 +719,13 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
         self.about_action.triggered.connect(self.show_about_dialog)
 
     def _create_toolbar(self) -> None:
-        """Создание компактной верхней панели инструментов."""
+        """Создание боковой панели инструментов."""
         self.main_toolbar = self.addToolBar("MainToolBar")
+        self.addToolBar(Qt.LeftToolBarArea,self.main_toolbar)
         self.main_toolbar.setObjectName("mainToolBar")
         self.main_toolbar.setMovable(False)
         self.main_toolbar.setIconSize(QSize(20, 20))
-        self.main_toolbar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.main_toolbar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
 
         # Добавление существующих действий в тулбар (без создания дубликатов)
         self.open_tools = QMenu(self)
@@ -983,25 +988,10 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
         return super().eventFilter(watched, event)
 
     def _fit_toolbar(self, width: int) -> None:
-        # Keep the mode indicator and focus button reachable at larger font sizes.
-        # Estimate using the actual font so compact mode never depends on the
-        # previous layout (which would oscillate around the width threshold).
-        actions = (self.bookmark_action, self.export_map_image_action, self.add_overlay_action,
-                   self.save_action, self.measure_tools_action, self.open_tools_action, self.add_pt_action)
-        actions = tuple(a for a in actions if self.main_toolbar.widgetForAction(a))
-        metrics = self.main_toolbar.fontMetrics()
-        labels = [metrics.horizontalAdvance(action.iconText()) + 8 for action in actions]
-        badge = getattr(self, "active_mode_label", None)
-        required = 690 + sum(labels)
-        if badge and self._active_mode_action.isVisible():
-            required += badge.sizeHint().width()
-        for action, label_width in zip(actions, labels):
-            compact = required > width
-            button = self.main_toolbar.widgetForAction(action)
-            button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly if compact
-                                      else Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-            if compact:
-                required -= label_width
+        # The rail stays the same width when the window is resized.
+        if hasattr(self,"draw_menu_action"):
+            from .workspace_shell import style_tools
+            style_tools(self)
 
     def _sync_start_page(self) -> None:
         # Keep imported points and groups accessible even without a basemap.
@@ -1695,6 +1685,16 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
         if hasattr(self, "title_bar"):
             self.title_bar.set_title(full_title)
 
+    def _show_release_notes(self):
+        from .update_controller import ReleaseNotesDialog
+        dlg = ReleaseNotesDialog(parent=self)
+        dlg.exec()
+        dlg.deleteLater()
+
+    def _refresh_panel_title(self,*_):
+        from .attachments import words
+        self.project_heading.setText(words("Навигатор","Navigator"))
+
     def show_about_dialog(self) -> None:
         """Открытие диалогового окна 'О программе'."""
         dlg = AboutDialog(self)
@@ -1877,7 +1877,7 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
         if event.mimeData().hasUrls():
             urls = event.mimeData().urls()
             has_supported = any(
-                url.toLocalFile().lower().endswith((".gpkg", ".tif", ".tiff", ".png", ".jpg", ".jpeg", ".pgw", ".pngw", ".jgw", ".jpgw", ".jpegw", ".tfw", ".tifw", ".tiffw", ".wld", ".gpmap", ".rmeproject", ".gpx", ".kml", ".kmz", ".xlsx", ".csv", ".tsv", ".txt"))
+                url.toLocalFile().lower().endswith((".gpkg", ".tif", ".tiff", ".png", ".jpg", ".jpeg", ".pgw", ".pngw", ".jgw", ".jpgw", ".jpegw", ".tfw", ".tifw", ".tiffw", ".wld", ".gpmap", ".rmeproject", ".gpx", ".kml", ".kmz", ".geojson", ".shp", ".xlsx", ".csv", ".tsv", ".txt"))
                 for url in urls
             )
             if has_supported:
@@ -1936,6 +1936,9 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
         elif ext in (".gpmap", ".rmeproject"):
             event.acceptProposedAction()
             self.project_controller.open_project_workflow(first_path)
+        elif ext in (".shp", ".geojson"):
+            event.acceptProposedAction()
+            self.drawing.run(lambda:self.drawing.import_file(first_path))
         elif ext in (".gpx", ".kml", ".kmz"):
             event.acceptProposedAction()
             self.import_field_file(first_path)
@@ -1960,6 +1963,8 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
         if hasattr(self, "title_bar"):
             self.title_bar.set_maximized(self.isMaximized())
             self.title_bar.update_theme()
+        if hasattr(self,"drawing"):
+            self.drawing.attach()
         self._maybe_schedule_startup_tasks()
 
     def changeEvent(self, event: Any) -> None:
@@ -1993,6 +1998,8 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
             from rme_mapper.ui.workspace_actions import remember_view
             remember_view(self, self.project_controller.current_project_path or self.map_controller.map_path)
             self.overview.enable(False)
+            if hasattr(self,"drawing"):
+                self.drawing.detach()
             self.save_ui_state()
             self.project_controller.cleanup_on_exit()
             try:
@@ -2410,13 +2417,13 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
         self._toolbar_right_ready = True
 
         spacer = QWidget(self.main_toolbar)
-        spacer.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        spacer.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
         self.main_toolbar.addWidget(spacer)
 
         self.active_mode_label = QLabel("", self.main_toolbar)
         self.active_mode_label.setObjectName("activeToolPill")
         self.active_mode_label.setVisible(False)
-        self._active_mode_action = self.main_toolbar.addWidget(self.active_mode_label)
+        self._active_mode_action = QAction(self)
         self._active_mode_action.setVisible(False)
 
         if hasattr(self, "focus_map_action"):
@@ -2428,7 +2435,7 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
     def _refresh_toolbar_icons(self) -> None:
         """Обновить все иконки верхней панели в едином стиле под активную тему."""
         pal = get_theme_manager().get_palette()
-        fg, accent = pal.TEXT_PRIMARY, pal.ACCENT
+        fg, accent = "#e4e9ff", "#ffffff"
         mapping = (
             ("open_map_action", "open_map"),
             ("open_tools_action", "open_project"),
@@ -2454,7 +2461,12 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
                 # Menus use text, shortcuts and checkmarks only.
                 act.setIconVisibleInMenu(False)
                 color = accent if icon_kind == "add_point" else fg
-                act.setIcon(render_toolbar_icon(icon_kind, color, disabled=pal.TEXT_DISABLED))
+                act.setIcon(render_toolbar_icon(icon_kind, color, disabled="#7a829f"))
+        accent=pal.ACCENT
+        fg=pal.TEXT_PRIMARY
+        if hasattr(self,"draw_menu_action"):
+            from .workspace_shell import recolor
+            recolor(self)
         self.map_canvas.refresh_control_icons(accent)
         if hasattr(self, "clear_measure_button"):
             self.clear_measure_button.setIcon(render_toolbar_icon("clear", fg))
@@ -2482,6 +2494,10 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
             act = getattr(self, attr, None)
             if act is not None:
                 act.setIconText(tr(key))
+
+        if hasattr(self,"draw_menu_action"):
+            from .workspace_shell import localize
+            localize(self)
 
     def _update_active_mode_indicator(self) -> None:
         """Отобразить активный режим взаимодействия с картой."""

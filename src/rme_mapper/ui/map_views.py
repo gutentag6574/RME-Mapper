@@ -150,7 +150,7 @@ class Overview(QWidget):
     def refresh(self):
         c = self.canvas
         self.bounds = c.sceneRect()
-        self.setVisible(not self.bounds.isEmpty() and not c.empty_overlay.isVisible())
+        self.setVisible(not self.bounds.isEmpty() and not c.empty_overlay.isVisible() and not getattr(getattr(c,"editor",None),"clean",False))
         self.move(12, max(10, c.viewport().height()-self.height()-16))
         self.update()
 

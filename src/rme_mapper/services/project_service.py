@@ -196,7 +196,8 @@ class ProjectService:
             candidate = (get_project_root() / source).resolve()
             if candidate.is_relative_to(folder) and candidate.is_file():
                 entry[key] = candidate.relative_to(folder).as_posix()
-        for point in data_dict.get("points", []):
+        from itertools import chain
+        for point in chain(data_dict.get("points", []), data_dict.get("map", {}).get("annotations", [])):
             paths = point.get("attachments", [])
             for i, raw in enumerate(paths):
                 source = Path(raw)
@@ -564,6 +565,7 @@ class ProjectService:
                 raster_overlays=serialized_overlays,
                 bookmarks=[dict(item) for item in getattr(map_profile, "bookmarks", [])] if map_profile else [],
                 annotations=[dict(item) for item in getattr(map_profile,"annotations",[])] if map_profile else [],
+                drawing_folders=list(getattr(map_profile,"drawing_folders",[])),
             )
 
         layers_state = {layer.id: layer.visible for layer in (layers or [])}

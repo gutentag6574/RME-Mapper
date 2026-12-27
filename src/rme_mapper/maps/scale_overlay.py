@@ -129,7 +129,7 @@ class ScaleOverlayWidget(QWidget):
         text_h = float(fm.height())
 
         text_rect = QRectF(0, 5.0, w, text_h)
-        painter.setPen(QPen(QColor("#0F172A")))
+        painter.setPen(QPen(QColor(getattr(self, "ink", "#0F172A"))))
         painter.drawText(text_rect, Qt.AlignmentFlag.AlignCenter, self._label_text)
 
         # 3. Сегментированная масштабная линейка
@@ -145,8 +145,8 @@ class ScaleOverlayWidget(QWidget):
         half_w = bar_w / 2.0
 
         # Левый сегмент (черный)
-        painter.setPen(QPen(QColor("#0F172A"), 1.0))
-        painter.setBrush(QBrush(QColor("#0F172A")))
+        painter.setPen(QPen(QColor(getattr(self, "ink", "#0F172A")), 1.0))
+        painter.setBrush(QBrush(QColor(getattr(self, "ink", "#0F172A"))))
         painter.drawRect(QRectF(bar_x, bar_y, half_w, bar_h))
 
         # Правый сегмент (белый)

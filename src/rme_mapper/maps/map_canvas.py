@@ -202,6 +202,7 @@ class MapCanvas(QGraphicsView):
         self._measure_temp_pos: tuple[float, float] | None = None
         self._measure_active_items: list[QGraphicsItem] = []
         self._measure_completed_items: list[QGraphicsItem] = []
+        self._last_measure_items: list[QGraphicsItem] = []
 
         # Состояние панорамирования средней кнопкой
         self._is_middle_panning: bool = False
@@ -266,6 +267,11 @@ class MapCanvas(QGraphicsView):
                if marker.isVisible() and rect.contains(transform.map(marker.pos()).toPoint())]
         self.markers_selected.emit(ids)
 
+    def drawForeground(self, painter, rect):
+        super().drawForeground(painter, rect)
+        if hasattr(self,"editor"):
+            self.editor.paint(painter)
+
     def mouseMoveEvent(self, event: Any) -> None:
         """Отслеживание курсора и перетаскивание маркера."""
         pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
@@ -289,7 +295,9 @@ class MapCanvas(QGraphicsView):
 
         if self._interaction_mode in ("measure_distance", "measure_area"):
             if self._measure_points:
-                self._measure_temp_pos = (scene_pt.x(), scene_pt.y())
+                closing = self._near_measure_start(self.mapFromScene(scene_pt))
+                self.viewport().setCursor(Qt.PointingHandCursor if closing else Qt.CrossCursor)
+                self._measure_temp_pos = self._measure_points[0] if closing else (scene_pt.x(), scene_pt.y())
                 self._update_measure_preview()
             event.accept()
             return
@@ -414,8 +422,12 @@ class MapCanvas(QGraphicsView):
             if event.button() == Qt.MouseButton.LeftButton:
                 pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
                 scene_pt = self.mapToScene(pos)
-                self._measure_points.append((scene_pt.x(), scene_pt.y()))
-                self._update_measure_preview()
+                if self._near_measure_start(pos):
+                    self._finish_measurement(closed=True)
+                else:
+                    self._measure_temp_pos = None
+                    if not self._measure_points or self._measure_points[-1] != (scene_pt.x(),scene_pt.y()):
+                        self._add_measurement_vertex(scene_pt)
                 event.accept()
                 return
 
@@ -780,7 +792,14 @@ class MapCanvas(QGraphicsView):
 
         self.measurement_updated.emit(result_text)
 
-    def _finish_measurement(self) -> None:
+    def _near_measure_start(self, pos):
+        if len(self._measure_points) < 3:
+            return False
+        start = self.mapFromScene(QPointF(*self._measure_points[0]))
+        offset = pos - start
+        return offset.x()**2 + offset.y()**2 <= 100
+
+    def _finish_measurement(self, closed=False) -> None:
         """Завершение текущего измерения."""
         min_pts = 2 if self._interaction_mode == "measure_distance" else 3
         if len(self._measure_points) < min_pts:
@@ -788,6 +807,7 @@ class MapCanvas(QGraphicsView):
             return
 
         self._measure_temp_pos = None
+        start = len(self._measure_completed_items)
         pts = list(self._measure_points)
         geometry: dict[str, Any] | None = None
         try:
@@ -806,6 +826,7 @@ class MapCanvas(QGraphicsView):
                 geometry = {
                     "kind": "polygon" if self._interaction_mode == "measure_area" else "line",
                     "coordinates": coords,
+                    **({"closed": True} if closed else {}),
                     "name": tr("audit.measurement"),
                 }
         except Exception as err:
@@ -846,14 +867,15 @@ class MapCanvas(QGraphicsView):
             perim_str = GeodesicService.format_distance(perim_m)
             final_text = tr("measure.area_result", area=area_str, perim=perim_str)
         else:
-            for i in range(len(pts) - 1):
-                seg = QGraphicsLineItem(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1])
+            route = pts + pts[:1] if closed else pts
+            for a,b in zip(route,route[1:]):
+                seg = QGraphicsLineItem(*a,*b)
                 seg.setPen(line_pen)
                 seg.setZValue(120.0)
                 self._scene.addItem(seg)
                 self._measure_completed_items.append(seg)
 
-            dist_m = self._calculate_measurement_distance(pts)
+            dist_m = self._calculate_measurement_distance(route)
             dist_str = GeodesicService.format_distance(dist_m)
             final_text = tr("measure.distance_result", dist=dist_str)
 
@@ -885,6 +907,7 @@ class MapCanvas(QGraphicsView):
 
         self.set_interaction_mode("navigation")
         if geometry is not None:
+            self._last_measure_items = self._measure_completed_items[start:]
             geometry["name"] = final_text
             self.measurement_geometry_finished.emit(geometry)
         self.measurement_finished.emit(final_text)
@@ -920,9 +943,21 @@ class MapCanvas(QGraphicsView):
             if item.scene() == self._scene:
                 self._scene.removeItem(item)
         self._measure_completed_items.clear()
+        self._last_measure_items.clear()
 
         self._measure_points.clear()
         self._measure_temp_pos = None
+
+    def remove_saved_measurement(self) -> None:
+        """Replace only the last temporary trace with its editable project object."""
+        for item in self._last_measure_items:
+            if item.scene() == self._scene:
+                self._scene.removeItem(item)
+        saved = {id(item) for item in self._last_measure_items}
+        self._measure_completed_items[:] = [
+            item for item in self._measure_completed_items if id(item) not in saved
+        ]
+        self._last_measure_items.clear()
 
     def has_measurements(self) -> bool:
         """Проверка наличия созданных элементов измерений."""
@@ -1098,7 +1133,7 @@ class MapCanvas(QGraphicsView):
         self._grid_item_group = QGraphicsItemGroup()
         self._grid_item_group.setZValue(80.0)
 
-        pen = QPen(QColor(148, 163, 184, 110), 1.0, Qt.PenStyle.DotLine)
+        pen = QPen(QColor(getattr(self,"grid_color","#6e94a3a8")), getattr(self,"grid_width",1.0), Qt.PenStyle.DotLine)
         pen.setCosmetic(True)
 
         scale_x = self.transform().m11()
@@ -1167,75 +1202,8 @@ class MapCanvas(QGraphicsView):
         self.btn_zoom_out.clicked.connect(lambda: self._zoom_centered(self.ZOOM_OUT_FACTOR))
         self.btn_fit.clicked.connect(self.fit_to_view)
 
-        self.empty_overlay = QFrame(self.viewport())
-        self.empty_overlay.setObjectName("mapCanvasEmptyOverlay")
-        overlay_layout = QHBoxLayout(self.empty_overlay)
-        overlay_layout.setContentsMargins(0, 0, 0, 0)
-        overlay_layout.setSpacing(0)
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.Shape.NoFrame)
-        scroll.setObjectName("startScroll")
-        paper = QFrame()
-        paper.setObjectName("startPaper")
-        scroll.setWidget(paper)
-        overlay_layout.addWidget(scroll, 48)
-        from rme_mapper.ui.terrain_art import TerrainArt
-        self.terrain = TerrainArt()
-        overlay_layout.addWidget(self.terrain, 52)
-        content = QVBoxLayout(paper)
-        content.setContentsMargins(24, 24, 24, 24)
-        card = QFrame()
-        card.setObjectName("emptyStateCard")
-        card.setMaximumWidth(375)
-        content.addStretch()
-        row = QHBoxLayout()
-        row.addStretch()
-        row.addWidget(card, 100)
-        row.addStretch()
-        content.addLayout(row)
-        content.addStretch()
-        card_layout = QVBoxLayout(card)
-        card_layout.setContentsMargins(0, 0, 0, 0)
-        card_layout.setSpacing(10)
-
-        self.empty_title_lbl = QLabel("GeoPoint Mapper", card)
-        self.empty_title_lbl.setObjectName("emptyTitleLabel")
-        card_layout.addWidget(self.empty_title_lbl)
-        card_layout.addSpacing(15)
-        self.empty_status_lbl = QLabel(card)
-        self.empty_status_lbl.hide()
-        self.btn_open_map = QPushButton(card)
-        self.btn_open_map.setObjectName("btnOpenMapCanvas")
-        self.btn_online = QPushButton(card)
-        self.btn_online.setObjectName("btnOnline")
-        self.btn_open_project = QPushButton(card)
-        self.btn_open_project.setObjectName("btnOpenProjectEmpty")
-        self.btn_open_project.clicked.connect(self.open_project_requested.emit)
-        for button in (self.btn_open_map, self.btn_online, self.btn_open_project):
-            button.setIconSize(QSize(22, 22))
-            button.setCursor(Qt.CursorShape.PointingHandCursor)
-            card_layout.addWidget(button)
-        self.refresh_control_icons("#08766f")
-        self.empty_dnd_lbl = QLabel("", card)
-        self.empty_dnd_lbl.setObjectName("emptyHintLabel")
-        self.empty_dnd_lbl.setWordWrap(True)
-        self.empty_dnd_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        card_layout.addWidget(self.empty_dnd_lbl)
-
-        self.recent_files_box = QFrame(card)
-        self.recent_files_box.setObjectName("emptyRecentBox")
-        self._recent_layout = QVBoxLayout(self.recent_files_box)
-        self._recent_layout.setContentsMargins(0, 8, 0, 0)
-        self._recent_layout.setSpacing(4)
-        self.empty_recent_title_lbl = QLabel("", self.recent_files_box)
-        self.empty_recent_title_lbl.setObjectName("emptySectionLabel")
-        self._recent_layout.addWidget(self.empty_recent_title_lbl)
-        self._recent_items_layout = QVBoxLayout()
-        self._recent_items_layout.setSpacing(2)
-        self._recent_layout.addLayout(self._recent_items_layout)
-        self.recent_files_box.setVisible(False)
-        card_layout.addWidget(self.recent_files_box)
+        from rme_mapper.ui.launcher import setup
+        setup(self)
 
         self.retranslate_ui()
         self.show_empty_state()
@@ -1260,6 +1228,7 @@ class MapCanvas(QGraphicsView):
                 widget.deleteLater()
 
         valid_entries = [e for e in (entries or []) if isinstance(e, dict) and e.get("path")][:5]
+        self.drop_map.setVisible(not valid_entries)
         if not valid_entries:
             self.recent_files_box.setVisible(False)
             return
@@ -1270,7 +1239,7 @@ class MapCanvas(QGraphicsView):
             path_str = str(entry.get("path") or "")
             label = str(entry.get("label") or Path(path_str).name)
             btn = QPushButton(self.recent_files_box)
-            btn.setIcon(render_toolbar_icon("open_project" if kind == "project" else "open_map", "#659592", size=16))
+            btn.setIcon(render_toolbar_icon("open_project" if kind == "project" else "open_map", "#646bd4", size=20))
             btn.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
             btn.setText(btn.fontMetrics().elidedText(label, Qt.TextElideMode.ElideMiddle, 282).replace("&", "&&"))
             from rme_mapper.ui.workspace_actions import decorate_recent
@@ -1294,6 +1263,8 @@ class MapCanvas(QGraphicsView):
                 button.setAccessibleName(tr(key))
         if hasattr(self, "empty_title_lbl"):
             self.empty_title_lbl.setText(tr("startup.title"))
+        from rme_mapper.ui.launcher import translate
+        translate(self)
         self.empty_status_lbl.setText(tr("startup.no_map"))
         self.empty_overlay.setAccessibleDescription(self.empty_status_lbl.text())
         self.btn_online.setText(tr("menu.online_map"))
@@ -1667,9 +1638,9 @@ class MapCanvas(QGraphicsView):
         """Создание QPainterPath для формы маркера с центрированием в (0, 0)."""
         path = QPainterPath()
         half = size / 2.0
-        sym = (symbol or "circle").strip().lower()
+        sym = "png:" if (symbol or "").startswith("png:") else (symbol or "circle").strip().lower()
 
-        if sym == "square":
+        if sym == "square" or sym.startswith("png:"):
             path.addRect(-half, -half, size, size)
         elif sym == "triangle":
             # Симметричный треугольник, центрированный в (0, 0)
@@ -1721,6 +1692,9 @@ class MapCanvas(QGraphicsView):
         alpha = int(point.opacity * 255 / 100.0)
         brush = QBrush(QColor(point.red, point.green, point.blue, alpha))
         item.setBrush(brush)
+        if point.symbol.startswith("png:") or item.data(3):
+            from rme_mapper.ui.point_symbols import decorate
+            decorate(item,point)
 
         # Инвариантность к масштабу карты (размер значка постоянен на экране)
         item.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIgnoresTransformations, True)
@@ -1772,6 +1746,9 @@ class MapCanvas(QGraphicsView):
                     alpha = int(point.opacity * 255 / 100.0)
                     brush = QBrush(QColor(point.red, point.green, point.blue, alpha))
                     item.setBrush(brush)
+                    if point.symbol.startswith("png:") or item.data(3):
+                        from rme_mapper.ui.point_symbols import decorate
+                        decorate(item,point)
 
                     item.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIgnoresTransformations, True)
                     item.setZValue(100.0)
@@ -1813,6 +1790,9 @@ class MapCanvas(QGraphicsView):
             alpha = int(point.opacity * 255 / 100.0)
             brush = QBrush(QColor(point.red, point.green, point.blue, alpha))
             item.setBrush(brush)
+            if point.symbol.startswith("png:") or item.data(3):
+                from rme_mapper.ui.point_symbols import decorate
+                decorate(item,point)
 
             if point.stroke_width > 0:
                 pen = QPen(

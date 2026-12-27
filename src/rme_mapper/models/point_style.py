@@ -51,6 +51,8 @@ class StyleValidator:
         if not isinstance(symbol, str):
             raise ValidationError("val.style.symbol_str", type=type(symbol).__name__)
 
+        if symbol.startswith("png:iVBORw0KGgo") and len(symbol) <= 65540:
+            return symbol
         sym = symbol.strip().lower()
         if sym not in ALLOWED_SYMBOLS:
             raise ValidationError(

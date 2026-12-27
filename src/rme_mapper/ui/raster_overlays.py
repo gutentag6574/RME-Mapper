@@ -289,6 +289,8 @@ class RasterOverlays(QWidget):
         self.sync()
 
     def sync(self, modified=True):
+        if hasattr(self.window,"drawing"):
+            self.window.drawing.tree.schedule()
         profile = self.window.map_controller.active_profile
         if profile:
             profile.raster_overlays = deepcopy(self.records + self.missing_records)

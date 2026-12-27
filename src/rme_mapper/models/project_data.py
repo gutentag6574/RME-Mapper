@@ -60,6 +60,7 @@ class ProjectMapData:
     transformation_type: str = "affine"
     raster_overlays: list[dict[str, Any]] = field(default_factory=list)
     annotations: list[dict[str, Any]] = field(default_factory=list)
+    drawing_folders: list[str] = field(default_factory=list)
     bookmarks: list[dict[str, Any]] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
@@ -95,6 +96,8 @@ class ProjectMapData:
             res["transformation_type"] = self.transformation_type
         if self.bookmarks:
             res["bookmarks"] = [dict(item) for item in self.bookmarks]
+        if self.drawing_folders:
+            res["drawing_folders"]=list(self.drawing_folders)
         if self.annotations:
             res["annotations"]=[dict(item) for item in self.annotations]
         if self.raster_overlays:
@@ -123,6 +126,7 @@ class ProjectMapData:
             map_id=str(data.get("map_id") or ""),
             raster_overlays=[dict(item) for item in data.get("raster_overlays", []) if isinstance(item, dict)],
             bookmarks=[dict(item) for item in data.get("bookmarks", []) if isinstance(item, dict)],
+            drawing_folders=[s[:250] for s in data.get("drawing_folders",[]) if isinstance(s,str) and s],
             annotations=[dict(item) for item in data.get("annotations",[]) if isinstance(item,dict)],
             relative_path=str(data.get("relative_path") or data.get("path") or ""),
             name=str(data.get("name") or ""),
