@@ -62,6 +62,20 @@ def main() -> int:
     app = QApplication.instance() or QApplication(sys.argv)
     app.setApplicationName(APP_NAME)
 
+    project_path = parse_cli_project_path(sys.argv)
+    if "--smoke-test" not in sys.argv:
+        from rme_mapper.single_instance import SingleInstance
+        try:
+            instance = SingleInstance()
+            if not instance.start(project_path):
+                return 0
+        except OSError as exc:
+            from PySide6.QtWidgets import QMessageBox
+            logger.exception("Could not start the application session")
+            QMessageBox.warning(None, APP_NAME, f"Не удалось запустить приложение.\n{exc}")
+            return 1
+        app.aboutToQuit.connect(instance.close)
+
     def _cleanup_backends() -> None:
         try:
             from rme_mapper.backends.factory import BackendFactory
@@ -155,8 +169,8 @@ def main() -> int:
     except Exception:
         pass
 
-    project_path = parse_cli_project_path(sys.argv)
     window = MainWindow(project_path=project_path)
+    instance.attach(window)
     if 'app_icon' in locals() and not app_icon.isNull():
         window.setWindowIcon(app_icon)
 

@@ -3,11 +3,12 @@
 
 #define MyAppName "GeoPoint Mapper"
 #ifndef MyAppVersion
-#define MyAppVersion "1.5.0"
+#define MyAppVersion "1.5.1"
 #endif
 #define MyAppPublisher "Кульдеев Вадим Алексеевич"
 #define MyAppURL "https://github.com/gutentag6574/RME-Mapper"
 #define MyAppExeName "GeoPointMapper.exe"
+#define MyAppIcon "GeoPointMapper-1.5.ico"
 
 [Setup]
 ; Unique application GUID for GeoPoint Mapper
@@ -32,7 +33,7 @@ RestartApplications=no
 OutputDir=..\release\installer
 OutputBaseFilename=GeoPointMapper-{#MyAppVersion}-Setup-x64
 SetupIconFile=..\src\rme_mapper\resources\icon.ico
-UninstallDisplayIcon={app}\{#MyAppExeName}
+UninstallDisplayIcon={app}\{#MyAppIcon}
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
@@ -50,6 +51,8 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
+; A separate icon path avoids stale EXE thumbnails after a branding change.
+Source: "..\src\rme_mapper\resources\icon.ico"; DestDir: "{app}"; DestName: "{#MyAppIcon}"; Flags: ignoreversion
 Source: "..\dist\GeoPointMapper\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [InstallDelete]
@@ -57,16 +60,16 @@ Source: "..\dist\GeoPointMapper\*"; DestDir: "{app}"; Flags: ignoreversion recur
 Type: files; Name: "{app}\_internal\icuuc.dll"
 
 [Icons]
-Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Check: not IsIsolated
+Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\{#MyAppIcon}"; Check: not IsIsolated
 Name: "{group}\{cm:UninstallProgram,{#MyAppName}}"; Filename: "{uninstallexe}"; Check: not IsIsolated
-Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon; Check: not IsIsolated
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\{#MyAppIcon}"; Tasks: desktopicon; Check: not IsIsolated
 
 [Registry]
 ; File association for *.gpmap and *.rmeproject
 Root: HKCU; Subkey: "Software\Classes\.gpmap"; ValueType: string; ValueName: ""; ValueData: "GeoPointMapper.Project"; Flags: uninsdeletevalue; Check: not IsIsolated
 Root: HKCU; Subkey: "Software\Classes\.rmeproject"; ValueType: string; ValueName: ""; ValueData: "GeoPointMapper.Project"; Flags: uninsdeletevalue; Check: not IsIsolated
 Root: HKCU; Subkey: "Software\Classes\GeoPointMapper.Project"; ValueType: string; ValueName: ""; ValueData: "GeoPoint Mapper Project"; Flags: uninsdeletekey; Check: not IsIsolated
-Root: HKCU; Subkey: "Software\Classes\GeoPointMapper.Project\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\{#MyAppExeName},0"; Check: not IsIsolated
+Root: HKCU; Subkey: "Software\Classes\GeoPointMapper.Project\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppIcon}"",0"; Check: not IsIsolated
 Root: HKCU; Subkey: "Software\Classes\GeoPointMapper.Project\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" ""%1"""; Check: not IsIsolated
 
 [Run]

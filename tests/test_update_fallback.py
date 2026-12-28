@@ -59,7 +59,7 @@ def test_fallback_pins_checked_assets(status, mode):
     assert result.info.notes == "Notes 2.1.0"
 
 
-@pytest.mark.parametrize("language, phrase", [("ru", "Работа с точками"), ("en", "Working with points")])
+@pytest.mark.parametrize("language, phrase", [("ru", "Запуск приложения и значки Windows"), ("en", "Starting the app and Windows icons")])
 def test_installed_notes_are_available_offline(qapp, language, phrase):
     from PySide6.QtWidgets import QTextBrowser
     from rme_mapper.i18n import get_language, set_language
@@ -80,7 +80,14 @@ def test_installed_notes_are_available_offline(qapp, language, phrase):
 
         QTimer.singleShot(0, capture)
         settings.btn_installed_notes.click()
-        assert phrase in opened[0] and "Ctrl+Z" in opened[0] and "Ctrl+Shift+Q" in opened[0]
+        from pathlib import Path
+        from PySide6.QtGui import QTextDocument
+        from rme_mapper.app_info import APP_VERSION
+
+        notes = Path(__file__).parents[1] / "src/rme_mapper/resources/notes" / f"{APP_VERSION}.{language}.md"
+        expected = QTextDocument()
+        expected.setMarkdown(notes.read_text(encoding="utf-8"))
+        assert phrase in opened[0] and opened[0] == expected.toPlainText()
         settings.close()
     finally:
         set_language(previous)
