@@ -2,15 +2,14 @@
 from __future__ import annotations
 
 
-import logging
 import math
 from typing import Any
 
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt
-from PySide6.QtGui import QBrush, QColor, QFont, QFontMetrics, QPainter, QPen
+from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPen
 from PySide6.QtWidgets import QWidget
 
-logger = logging.getLogger("rme_mapper.maps.scale_overlay")
+
 
 
 class ScaleOverlayWidget(QWidget):
@@ -28,6 +27,9 @@ class ScaleOverlayWidget(QWidget):
         self._is_map_loaded: bool = False
         self._indicator_visible: bool = True
 
+        self._primary = QFont("Segoe UI", 10, QFont.DemiBold)
+        self._secondary = QFont("Segoe UI", 9, QFont.Normal)
+        self.ink = "#0f172a"
         self.hide()
 
     @property
@@ -75,87 +77,58 @@ class ScaleOverlayWidget(QWidget):
             self._ratio_text = "≈1:" + f"{max(1, round(rounded)):,}".replace(",", " ")
         else:
             self._ratio_text = ""
-        self._bar_width_px = max(50.0, min(bar_width_px, 250.0))
+        self._bar_width_px = float(bar_width_px)
         self._distance_m = distance_m
         self._update_geometry()
         self._update_visibility()
         self.update()
 
     def _update_geometry(self) -> None:
-        """Расчет размеров карточки масштаба."""
-        font = QFont("Segoe UI", 9, QFont.Weight.Bold)
-        fm = QFontMetrics(font)
-        text_w = float(fm.horizontalAdvance(self._label_text))
-        ratio_text = getattr(self, "_ratio_text", "")
-        ratio_w = float(fm.horizontalAdvance(ratio_text)) if ratio_text else 0.0
-        text_h = float(fm.height())
-
-        pad_x = 10.0
-        pad_y = 6.0
-        bar_h = 5.0
-        gap = 3.0
-
-        card_w = max(self._bar_width_px, text_w, ratio_w) + pad_x * 2.0
-        lines_h = text_h * (2.0 if ratio_text else 1.0)
-        card_h = lines_h + bar_h + gap + pad_y * 2.0
-
-        self.resize(int(math.ceil(card_w)), int(math.ceil(card_h)))
+        main = QFontMetricsF(self._primary, self)
+        small = QFontMetricsF(self._secondary, self)
+        self._row_h = math.ceil(max(main.height(), small.height())) + 2
+        text_width = main.horizontalAdvance(self._label_text)
+        if self._ratio_text:
+            text_width += small.horizontalAdvance(self._ratio_text) + 18
+        self.resize(math.ceil(max(self._bar_width_px, text_width)) + 26, self._row_h + 27)
+        self.setAccessibleName("  ".join((self._label_text, self._ratio_text)).strip())
 
     def sizeHint(self) -> QSize:
-        return QSize(self.width(), self.height())
+        return self.size()
 
     def paintEvent(self, event: Any) -> None:
         if not self._label_text or not self._is_map_loaded:
             return
 
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        from rme_mapper.ui.theme_manager import get_theme_manager
+        palette = get_theme_manager().get_palette()
+        background = QColor(palette.BG_PANEL)
+        background.setAlpha(248)
+        ink = QColor(self.ink)
+        if not ink.isValid() or abs(ink.lightness() - background.lightness()) < 80:
+            ink = QColor(palette.TEXT_PRIMARY)
+        accent = QColor(palette.ACCENT)
+        with QPainter(self) as painter:
+            painter.setRenderHint(QPainter.Antialiasing)
+            painter.setBrush(background)
+            painter.setPen(QPen(QColor(palette.BORDER), 1))
+            painter.drawRoundedRect(QRectF(self.rect()).adjusted(.5, .5, -.5, -.5), 11, 11)
+            row = QRectF(12, 6, self.width() - 24, self._row_h)
+            painter.setFont(self._primary)
+            painter.setPen(ink)
+            painter.drawText(row, Qt.AlignVCenter | (Qt.AlignLeft if self._ratio_text else Qt.AlignHCenter),
+                             self._label_text)
+            if self._ratio_text:
+                painter.setFont(self._secondary)
+                painter.setPen(QColor(palette.TEXT_SECONDARY))
+                painter.drawText(row, Qt.AlignRight | Qt.AlignVCenter, self._ratio_text)
 
-        w = float(self.width())
-        h = float(self.height())
-        rect = QRectF(0.5, 0.5, w - 1.0, h - 1.0)
-
-        # 1. Фон карточки
-        bg_brush = QBrush(QColor(255, 255, 255, 225))
-        border_pen = QPen(QColor("#CBD5E1"), 1.0)
-        painter.setBrush(bg_brush)
-        painter.setPen(border_pen)
-        painter.drawRoundedRect(rect, 4.0, 4.0)
-
-        # 2. Текст масштаба
-        font = QFont("Segoe UI", 9, QFont.Weight.Bold)
-        painter.setFont(font)
-        fm = painter.fontMetrics()
-        text_h = float(fm.height())
-
-        text_rect = QRectF(0, 5.0, w, text_h)
-        painter.setPen(QPen(QColor(getattr(self, "ink", "#0F172A"))))
-        painter.drawText(text_rect, Qt.AlignmentFlag.AlignCenter, self._label_text)
-
-        # 3. Сегментированная масштабная линейка
-        bar_w = self._bar_width_px
-        bar_h = 4.0
-        bar_x = (w - bar_w) / 2.0
-        ratio_text = getattr(self, "_ratio_text", "")
-        if ratio_text:
-            painter.drawText(QRectF(0, 5.0 + text_h, w, text_h), Qt.AlignmentFlag.AlignCenter, ratio_text)
-            bar_y = 5.0 + 2.0 * text_h + 3.0
-        else:
-            bar_y = 5.0 + text_h + 3.0
-        half_w = bar_w / 2.0
-
-        # Левый сегмент (черный)
-        painter.setPen(QPen(QColor(getattr(self, "ink", "#0F172A")), 1.0))
-        painter.setBrush(QBrush(QColor(getattr(self, "ink", "#0F172A"))))
-        painter.drawRect(QRectF(bar_x, bar_y, half_w, bar_h))
-
-        # Правый сегмент (белый)
-        painter.setBrush(QBrush(QColor("#FFFFFF")))
-        painter.drawRect(QRectF(bar_x + half_w, bar_y, half_w, bar_h))
-
-        # Засечки по краям и в центре
-        tick_h = bar_h + 3.0
-        tick_y = bar_y - 1.5
-        painter.drawLine(QPointF(bar_x, tick_y), QPointF(bar_x, tick_y + tick_h))
-        painter.drawLine(QPointF(bar_x + half_w, tick_y), QPointF(bar_x + half_w, tick_y + tick_h))
-        painter.drawLine(QPointF(bar_x + bar_w, tick_y), QPointF(bar_x + bar_w, tick_y + tick_h))
+            # The tick centres span the actual ground distance, independent of text width.
+            start = (self.width() - self._bar_width_px) / 2
+            y = self.height() - 12
+            painter.setPen(QPen(accent, 2.5, Qt.SolidLine, Qt.RoundCap))
+            painter.drawLine(QPointF(start, y), QPointF(start + self._bar_width_px, y))
+            painter.setPen(QPen(accent, 2, Qt.SolidLine, Qt.RoundCap))
+            for i, size in enumerate((6, 2, 4, 2, 6)):
+                x = start + i * self._bar_width_px / 4
+                painter.drawLine(QPointF(x, y), QPointF(x, y - size))

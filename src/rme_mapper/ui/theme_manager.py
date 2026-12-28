@@ -454,7 +454,13 @@ def studio_styles(c):
     QCheckBox, QRadioButton {{spacing:8px;}}
     QCheckBox::indicator, QRadioButton::indicator, QTreeWidget::indicator, QListWidget::indicator {{
         width:15px;height:15px; }}
-    QPushButton {{border-radius:8px; padding:5px 13px; font-weight:500;}}
+    QPushButton {{border-radius:8px; padding:6px 12px; font-weight:600;}}
+    QPushButton#newFolder, QPushButton#closeShape {{ padding:0; font-size:17px; }}
+    QPushButton#btnCreateGroup, QPushButton#btnResetFilters {{ padding:4px 9px; }}
+    QTextBrowser#versionBody, QTextBrowser#versionBody:focus {{
+        background:{c.BG_PANEL}; border:1px solid {c.BORDER}; border-radius:12px; padding:4px; }}
+    QLabel#releaseVersion {{color:{c.ACCENT};background:{c.ACCENT_LIGHT};padding:5px 10px;
+        border-radius:8px; font-weight:600;}}
     QDialog QPushButton:default, QPushButton#primaryAccentBtn:enabled, QPushButton#btnAddPoint:enabled {{
         color:white; background:{c.PRIMARY_BTN_BG}; border:1px solid {c.PRIMARY_BTN_BG}; font-weight:600; }}
     QPushButton#btnAddPoint:enabled:hover, QDialog QPushButton:default:hover {{

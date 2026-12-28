@@ -2461,6 +2461,8 @@ class MainWindow(WorkspaceLayoutMixin, QMainWindow):
                 # Menus use text, shortcuts and checkmarks only.
                 act.setIconVisibleInMenu(False)
                 color = accent if icon_kind == "add_point" else fg
+                if attr in ("measure_distance_action", "measure_area_action"):
+                    color = pal.TEXT_PRIMARY
                 act.setIcon(render_toolbar_icon(icon_kind, color, disabled="#7a829f"))
         accent=pal.ACCENT
         fg=pal.TEXT_PRIMARY

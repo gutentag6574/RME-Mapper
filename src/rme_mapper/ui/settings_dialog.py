@@ -90,19 +90,22 @@ class SettingsDialog(QDialog):
         self.s = settings
         self._parent_window = parent
         self.setWindowTitle(tr("menu.settings"))
-        self.resize(780, 560)
+        self.resize(840, 595)
         self.setMinimumSize(640, 440)
 
         root = QVBoxLayout(self)
         root.setContentsMargins(16, 16, 16, 16)
         root.setSpacing(12)
 
+        self.section_picker = QComboBox(self)
+        self.section_picker.setAccessibleName(tr("menu.settings"))
+        root.addWidget(self.section_picker)
         body = QHBoxLayout()
         body.setSpacing(14)
 
         self.nav_list = QListWidget(self)
         self.nav_list.setObjectName("settingsNavList")
-        self.nav_list.setFixedWidth(205)
+        self.nav_list.setFixedWidth(212)
         self.stack = QStackedWidget(self)
 
         section_titles = [
@@ -117,6 +120,7 @@ class SettingsDialog(QDialog):
             item = QListWidgetItem(title)
             item.setData(Qt.ItemDataRole.UserRole, key)
             self.nav_list.addItem(item)
+            self.section_picker.addItem(title, key)
 
         body.addWidget(self.nav_list)
         body.addWidget(self.stack, 1)
@@ -130,6 +134,8 @@ class SettingsDialog(QDialog):
         self._build_help_about_page()
 
         self.nav_list.currentRowChanged.connect(self.stack.setCurrentIndex)
+        self.nav_list.currentRowChanged.connect(self.section_picker.setCurrentIndex)
+        self.section_picker.currentIndexChanged.connect(self.nav_list.setCurrentRow)
         self.select_section(initial_section)
 
         self.button_box = QDialogButtonBox(
@@ -154,6 +160,14 @@ class SettingsDialog(QDialog):
 
         self._bind_update_signals()
         self._refresh_update_ui()
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        # Keep the full page width on narrow displays and when using larger fonts.
+        if hasattr(self, "section_picker"):
+            compact = self.width() < 810
+            self.nav_list.setVisible(not compact)
+            self.section_picker.setVisible(compact)
 
     def select_section(self, section_key: str) -> None:
         """Перейти к указанному разделу настроек."""
@@ -539,7 +553,7 @@ class SettingsDialog(QDialog):
         self.btn_release_notes = QPushButton(tr("updates.available_notes"), grp)
         self.btn_release_notes.setVisible(False)
         self.btn_release_notes.clicked.connect(self._on_release_notes_clicked)
-        btn_row.addWidget(self.btn_release_notes)
+        v.addWidget(self.btn_release_notes, 0, Qt.AlignLeft)
 
         btn_row.addStretch(1)
         v.addLayout(btn_row)
@@ -713,7 +727,7 @@ class SettingsDialog(QDialog):
         self.btn_quick_start.clicked.connect(self._on_quick_start_clicked)
         btns_row.addWidget(self.btn_quick_start)
 
-        self.btn_about = QPushButton(tr("action.about"), grp_docs)
+        self.btn_about = QPushButton(tr("action.about").rstrip(".…"), grp_docs)
         self.btn_about.clicked.connect(self._on_about_clicked)
         btns_row.addWidget(self.btn_about)
 
@@ -754,8 +768,12 @@ class SettingsDialog(QDialog):
         table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
         for row_idx, (act_name, key_seq) in enumerate(shortcuts_data):
-            table.setItem(row_idx, 0, QTableWidgetItem(act_name))
+            table.setItem(row_idx, 0, QTableWidgetItem(act_name.rstrip(".…")))
             table.setItem(row_idx, 1, QTableWidgetItem(key_seq))
+        table.verticalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
+        table.verticalHeader().setMinimumSectionSize(32)
+        table.setShowGrid(False)
+        table.setAlternatingRowColors(True)
         table.setMinimumHeight(210)
         keys_layout.addWidget(table)
         layout.addWidget(grp_keys)

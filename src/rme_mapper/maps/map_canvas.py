@@ -63,6 +63,7 @@ from rme_mapper.i18n import tr
 from rme_mapper.maps.attribution_overlay import AttributionOverlayWidget
 from rme_mapper.maps.online_tile_manager import OnlineTileManager
 from rme_mapper.maps.scale_overlay import ScaleOverlayWidget
+from rme_mapper.maps.measure_label import MeasureLabel
 from rme_mapper.models.map_layer import LayerRole, MapLayer
 from rme_mapper.models.map_point import MapPoint
 from rme_mapper.models.object_group import ObjectGroup
@@ -198,6 +199,7 @@ class MapCanvas(QGraphicsView):
         self._grid_debounce_timer.timeout.connect(self._render_coordinate_grid)
 
         # Этап 19: Инструменты измерений (Distance & Area)
+        self._measure_legs: list[MeasureLabel] = []
         self._measure_points: list[tuple[float, float]] = []
         self._measure_temp_pos: tuple[float, float] | None = None
         self._measure_active_items: list[QGraphicsItem] = []
@@ -683,6 +685,35 @@ class MapCanvas(QGraphicsView):
         except (ProjError, ValueError, RuntimeError):
             return 0.0, 0.0
 
+    def _leg_text(self, a, b) -> str:
+        try:
+            geo = [CoordinateService.transform_xy(x, -y, self.active_crs, "OGC:CRS84")
+                   for x, y in (a, b)]
+            azimuth, _, length = GeodesicService.get_geod().inv(*geo[0], *geo[1])
+            if math.isfinite(length) and math.isfinite(azimuth) and length > 0.001:
+                return f"{GeodesicService.format_distance(length)}  ·  {round(azimuth, 1) % 360:.1f}°"
+        except (ValueError, RuntimeError, ProjError):
+            pass
+        return ""
+
+    def _place_measure_labels(self) -> None:
+        occupied = []
+        for control in (self._scale_overlay, getattr(self, "zoom_controls", None),
+                        getattr(self, "_measurement_toolbar", None),
+                        getattr(getattr(self, "editor", None), "bar", None)):
+            if control is not None and control.isVisible():
+                pos = self.viewport().mapFromGlobal(control.mapToGlobal(QPoint(0, 0)))
+                occupied.append(QRectF(pos.x(), pos.y(), control.width(), control.height()))
+        for items in (self._measure_active_items, self._measure_completed_items, self._measure_legs):
+            for item in reversed(items):
+                if isinstance(item, MeasureLabel):
+                    item.place(self, occupied)
+
+    def _clear_measure_legs(self) -> None:
+        for label in self._measure_legs:
+            self._scene.removeItem(label)
+        self._measure_legs.clear()
+
     def _update_measure_preview(self) -> None:
         """Обновление графических элементов текущего незавершенного измерения."""
         for item in self._measure_active_items:
@@ -767,6 +798,15 @@ class MapCanvas(QGraphicsView):
             self._scene.addItem(v_item)
             self._measure_active_items.append(v_item)
 
+        if fixed_count >= 3:
+            ring = QGraphicsEllipseItem(-9, -9, 18, 18)
+            ring.setPos(*self._measure_points[0])
+            ring.setFlag(QGraphicsItem.ItemIgnoresTransformations)
+            ring.setPen(QPen(QColor("#087f78"), 2))
+            ring.setZValue(126)
+            self._scene.addItem(ring)
+            self._measure_active_items.append(ring)
+
         # 4. Расчет и отображение подписи результата
         if self._interaction_mode == "measure_distance":
             dist_m = self._calculate_measurement_distance(all_pts)
@@ -780,16 +820,17 @@ class MapCanvas(QGraphicsView):
 
         anchor_pt = self._measure_temp_pos or (self._measure_points[-1] if self._measure_points else None)
         min_pts_for_badge = 2 if self._interaction_mode == "measure_distance" else 3
-        if anchor_pt and len(all_pts) >= min_pts_for_badge:
-            badge = QGraphicsSimpleTextItem(result_text)
-            badge.setFont(QFont("Segoe UI", 9, QFont.Weight.Bold))
-            badge.setBrush(QBrush(QColor("#0F172A")))
-            badge.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIgnoresTransformations, True)
-            badge.setPos(anchor_pt[0] + 10.0 / scale_x, anchor_pt[1] - 18.0 / scale_y)
-            badge.setZValue(130.0)
+        live_leg = self._leg_text(all_pts[-2], all_pts[-1]) if self._measure_temp_pos and fixed_count else ""
+        lines = []
+        if len(all_pts) >= min_pts_for_badge and not (live_leg and fixed_count == 1):
+            lines.append(result_text)
+        if live_leg:
+            lines.append(live_leg)
+        if anchor_pt and lines:
+            badge = MeasureLabel(anchor_pt, "\n".join(lines))
             self._scene.addItem(badge)
             self._measure_active_items.append(badge)
-
+        self._place_measure_labels()
         self.measurement_updated.emit(result_text)
 
     def _near_measure_start(self, pos):
@@ -893,15 +934,11 @@ class MapCanvas(QGraphicsView):
             self._scene.addItem(v_item)
             self._measure_completed_items.append(v_item)
 
-        badge = QGraphicsSimpleTextItem(final_text)
-        badge.setFont(QFont("Segoe UI", 9, QFont.Weight.Bold))
-        badge.setBrush(QBrush(QColor("#0F172A")))
-        badge.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIgnoresTransformations, True)
-        badge.setPos(pts[-1][0] + 10.0 / scale_x, pts[-1][1] - 18.0 / scale_y)
-        badge.setZValue(130.0)
+        badge = MeasureLabel(pts[-1], final_text)
         self._scene.addItem(badge)
         self._measure_completed_items.append(badge)
-
+        self._clear_measure_legs()
+        self._place_measure_labels()
         self._measure_points.clear()
         self._measure_temp_pos = None
 
@@ -921,6 +958,7 @@ class MapCanvas(QGraphicsView):
             if item.scene() == self._scene:
                 self._scene.removeItem(item)
         self._measure_active_items.clear()
+        self._clear_measure_legs()
         self._measure_points.clear()
         self._measure_temp_pos = None
         if self._interaction_mode in ("measure_distance", "measure_area"):
@@ -945,6 +983,7 @@ class MapCanvas(QGraphicsView):
         self._measure_completed_items.clear()
         self._last_measure_items.clear()
 
+        self._clear_measure_legs()
         self._measure_points.clear()
         self._measure_temp_pos = None
 
@@ -985,6 +1024,16 @@ class MapCanvas(QGraphicsView):
             pt = (scene_pos.x(), scene_pos.y())
         else:
             pt = (float(scene_pos[0]), float(scene_pos[1]))
+        if self._measure_points:
+            start = self._measure_points[-1]
+            text = self._leg_text(start, pt)
+            if text:
+                middle = ((start[0] + pt[0]) / 2, (start[1] + pt[1]) / 2)
+                label = MeasureLabel(middle, text, (start, pt))
+                self._scene.addItem(label)
+                self._measure_legs.append(label)
+                if len(self._measure_legs) > 40:
+                    self._scene.removeItem(self._measure_legs.pop(0))
         self._measure_points.append(pt)
         self._update_measure_preview()
 
@@ -1027,6 +1076,8 @@ class MapCanvas(QGraphicsView):
         if not hasattr(self, "_scale_overlay"):
             return
 
+        if getattr(self, '_measure_active_items', None) or getattr(self, '_measure_completed_items', None):
+            self._place_measure_labels()
         if not self._show_scale_indicator:
             self._scale_overlay.set_indicator_visible(False)
             return

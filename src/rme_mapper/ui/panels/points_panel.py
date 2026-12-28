@@ -125,7 +125,7 @@ class PointsPanel(QWidget):
 
         self.btn_reset_filters = QPushButton(tr("filter.reset"), self)
         self.btn_reset_filters.setObjectName("btnResetFilters")
-        self.btn_reset_filters.setFixedWidth(92)
+        self.btn_reset_filters.setMinimumWidth(92)
         self.btn_reset_filters.setToolTip(tr("filter.reset_tooltip"))
         self.btn_reset_filters.setEnabled(False)
         self.btn_reset_filters.clicked.connect(self.reset_filters)
@@ -142,19 +142,19 @@ class PointsPanel(QWidget):
 
         self.btn_add = QPushButton(self)
         self.btn_add.setObjectName("btnAddPoint")
-        self.btn_add.setFixedHeight(28)
+        self.btn_add.setMinimumHeight(30)
         self.btn_add.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_add.clicked.connect(self.add_clicked.emit)
         btn_row_layout.addWidget(self.btn_add)
         self.btn_lock = QPushButton(self)
-        self.btn_lock.setFixedHeight(28)
+        self.btn_lock.setMinimumHeight(30)
         self.btn_lock.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_lock.hide()
         btn_row_layout.addWidget(self.btn_lock)
 
         self.btn_edit = QPushButton(self)
         self.btn_edit.setObjectName("btnEditPoint")
-        self.btn_edit.setFixedHeight(28)
+        self.btn_edit.setMinimumHeight(30)
         self.btn_edit.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_edit.setEnabled(False)
         self.btn_edit.clicked.connect(self.edit_clicked.emit)
@@ -162,14 +162,13 @@ class PointsPanel(QWidget):
 
         self.btn_delete = QPushButton(self)
         self.btn_delete.setObjectName("btnDeletePoint")
-        self.btn_delete.setFixedHeight(28)
+        self.btn_delete.setMinimumHeight(30)
         self.btn_delete.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_delete.setEnabled(False)
         self.btn_delete.clicked.connect(self.delete_clicked.emit)
         btn_row_layout.addWidget(self.btn_delete)
 
-        for button in (self.btn_add, self.btn_edit, self.btn_delete):
-            button.setMaximumWidth(180)
+        self._actions_layout = btn_row_layout
         points_header_layout.addLayout(btn_row_layout)
         self._header_layout = points_header_layout
         self._filter_layout = filter_layout
@@ -227,11 +226,11 @@ class PointsPanel(QWidget):
         self.retranslate_ui()
 
     def _set_expanded(self, expanded: bool) -> None:
-        self._fit_rows()
         self.filters.setVisible(expanded)
         self.points_table.setVisible(expanded)
         self.btn_edit.setVisible(expanded)
         self.btn_delete.setVisible(expanded)
+        self._fit_rows()
         self.expand_button.setArrowType(Qt.ArrowType.DownArrow if expanded else Qt.ArrowType.RightArrow)
         self.expand_button.setToolTip(tr("points.collapse" if expanded else "points.expand"))
         self.expand_button.setAccessibleName(self.expand_button.toolTip())
@@ -274,7 +273,12 @@ class PointsPanel(QWidget):
 
     def _fit_rows(self) -> None:
         direction = QBoxLayout.Direction
-        narrow = self.width() < 520 and self.expand_button.isChecked()
+        row_width = sum(button.sizeHint().width() + 5 for button in
+                        (self.btn_add, self.btn_lock, self.btn_edit, self.btn_delete)
+                        if not button.isHidden())
+        narrow = self.width() < max(550, row_width + 240) and self.expand_button.isChecked()
+        self._actions_layout.setDirection(
+            direction.TopToBottom if self.width() < row_width + 16 else direction.LeftToRight)
         self._header_layout.setDirection(direction.TopToBottom if narrow else direction.LeftToRight)
         self._filter_layout.setDirection(direction.TopToBottom if narrow else direction.LeftToRight)
         header = self.points_table.horizontalHeader()

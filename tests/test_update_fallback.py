@@ -59,7 +59,7 @@ def test_fallback_pins_checked_assets(status, mode):
     assert result.info.notes == "Notes 2.1.0"
 
 
-@pytest.mark.parametrize("language, phrase", [("ru", "Запуск приложения и значки Windows"), ("en", "Starting the app and Windows icons")])
+@pytest.mark.parametrize("language, phrase", [("ru", "Измерения на карте"), ("en", "Map measurements")])
 def test_installed_notes_are_available_offline(qapp, language, phrase):
     from PySide6.QtWidgets import QTextBrowser
     from rme_mapper.i18n import get_language, set_language

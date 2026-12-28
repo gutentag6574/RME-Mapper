@@ -11,7 +11,7 @@ import threading
 from typing import Any
 
 from PySide6.QtCore import QObject, Qt, QUrl, Signal
-from PySide6.QtGui import QDesktopServices
+from PySide6.QtGui import QDesktopServices, QIcon, QTextCursor, QTextBlockFormat
 from shiboken6 import isValid
 from PySide6.QtWidgets import (
     QApplication,
@@ -88,28 +88,51 @@ class ReleaseNotesDialog(QDialog):
             url = info.html_url or RELEASES_HTML_URL
             body = info.notes.strip() or url
         self.setWindowTitle(tr("updates.notes_title", version=version))
-        self.resize(680, 540)
+        self.resize(660, 425)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(16, 16, 16, 16)
         layout.setSpacing(10)
 
-        header = QLabel(f"GeoPoint Mapper {version}", self)
+        title = QHBoxLayout()
+        title.setSpacing(12)
+        logo = QLabel(self)
+        logo.setPixmap(QIcon(str(Path(__file__).resolve().parents[1] / "resources/icon.png")).pixmap(38, 38))
+        title.addWidget(logo)
+        header = QLabel("GeoPoint Mapper", self)
         header.setStyleSheet("font-weight: 700; font-size: 18px;")
-        layout.addWidget(header)
-
+        title.addWidget(header)
+        title.addStretch(1)
+        version_label = QLabel(f"v{version}", self)
+        version_label.setObjectName("releaseVersion")
+        title.addWidget(version_label)
+        layout.addLayout(title)
         browser = QTextBrowser(self)
+        browser.setObjectName("versionBody")
         browser.setOpenExternalLinks(True)
         browser.document().setDocumentMargin(14)
         browser.setMarkdown(body)
+        cursor = QTextCursor(browser.document())
+        while True:
+            fmt = cursor.blockFormat()
+            heading = fmt.headingLevel()
+            fmt.setTopMargin(10 if heading and cursor.position() else 0)
+            fmt.setBottomMargin(8)
+            fmt.setLineHeight(120, QTextBlockFormat.LineHeightTypes.ProportionalHeight.value)
+            cursor.setBlockFormat(fmt)
+            if not cursor.movePosition(QTextCursor.NextBlock):
+                break
+        browser.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         layout.addWidget(browser, 1)
 
         footer = QHBoxLayout()
         btn_link = QPushButton("GitHub Releases", self)
+        btn_link.setAutoDefault(False)
         btn_link.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(url)))
         footer.addWidget(btn_link)
         footer.addStretch(1)
         box = QDialogButtonBox(QDialogButtonBox.StandardButton.Close, self)
         box.button(QDialogButtonBox.StandardButton.Close).setText(tr("common.close"))
+        box.button(QDialogButtonBox.StandardButton.Close).setDefault(True)
         box.rejected.connect(self.reject)
         box.accepted.connect(self.accept)
         footer.addWidget(box)

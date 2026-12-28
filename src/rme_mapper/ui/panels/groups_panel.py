@@ -81,7 +81,7 @@ class GroupsPanel(QWidget):
 
         self.btn_create = QPushButton(self)
         self.btn_create.setObjectName("btnCreateGroup")
-        self.btn_create.setFixedHeight(28)
+        self.btn_create.setMinimumHeight(30)
         self.btn_create.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_create.setToolTip(tr("action.create_group"))
         self.btn_create.clicked.connect(self.create_group_requested.emit)

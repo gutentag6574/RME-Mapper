@@ -76,7 +76,6 @@ class DrawingTools:
         command("import","Импорт объектов…","Import objects…",self.import_file,w.import_menu)
         command("export","Экспорт фигур и точек…","Export shapes and points…",self.export_file,w.export_menu)
         command("snapshot","Снимок карты…","Map snapshot…",self.snapshot,w.export_menu)
-        command("north","Север","North indicator",self.c.viewport().update,w.view_menu,toggle=self.settings._get_bool("drawing/north",True))
         command("grid","Сетка, масштаб и единицы…","Grid, scale and units…",self.map_style,w.view_menu)
         command("clean","Скрыть элементы карты","Hide map controls",self.toggle_clean,w.view_menu,shortcut="F10",toggle=False)
         self.apply_map_style()
@@ -106,8 +105,7 @@ class DrawingTools:
                     self.actions[key].setChecked(False)
                 return
             fn()
-            for k in ("north","rail"):
-                self.settings._set_str("drawing/"+k,"true" if self.actions[k].isChecked() else "false")
+            self.settings._set_str("drawing/rail","true" if self.actions["rail"].isChecked() else "false")
         except Exception as exc:
             from .attachments import error_box
             error_box(self.w,t("Не удалось выполнить действие","Action failed"),str(exc))

@@ -181,7 +181,9 @@ class DrawingEditor(DrawingTools,QObject):
         self.heading.setTextFormat(Qt.PlainText)
         row.addWidget(self.heading,1)
         close=QPushButton("×")
-        close.setFixedWidth(27)
+        close.setObjectName("closeShape")
+        close.setFixedSize(29,29)
+        close.setStyleSheet("padding:0")
         close.clicked.connect(lambda:self.choose([]))
         row.addWidget(close)
         box.addLayout(row)
@@ -638,16 +640,6 @@ class DrawingEditor(DrawingTools,QObject):
         p.resetTransform()
         try:
             p.setRenderHint(QPainter.Antialiasing)
-            if self.actions["north"].isChecked() and not self.clean:
-                x,y=self.c.viewport().width()-32,129
-                p.setPen(QPen(QColor("#c1d5d4"),1))
-                p.setBrush(QColor(255,255,255,235))
-                p.drawEllipse(QPointF(x,y),18,18)
-                p.setPen(QColor("#16455a"))
-                p.setFont(QFont("Segoe UI",8,QFont.Bold))
-                p.drawText(QRect(x-9,y-17,18,14),Qt.AlignCenter,"N")
-                p.setBrush(QColor("#087f78"))
-                p.drawPolygon(QPolygonF([QPointF(x,y-2),QPointF(x+6,y+11),QPointF(x,y+8),QPointF(x-6,y+11)]))
             if self.clean:
                 return
             preview=self.drag and self.drag["preview"]
@@ -677,14 +669,6 @@ class DrawingEditor(DrawingTools,QObject):
                 p.setPen(QPen(QColor("#dc423d" if self.error else "#ff9f3c"),3))
                 p.setBrush(Qt.NoBrush)
                 p.drawEllipse(self.screen(self.error or self.snap),9,9)
-            if self.c._measure_points:
-                pts=[self.c.viewportTransform().map(QPointF(*x)) for x in self.c._measure_points]
-                if len(pts)>=3:
-                    p.setPen(QPen(QColor("#087f78"),2))
-                    p.setBrush(Qt.NoBrush)
-                    p.drawEllipse(pts[0],9,9)
-                if len(pts)>1:
-                    self.segments(p,make("route",[self.inverse(QPointF(*pt)) for pt in self.c._measure_points],""),pts)
         except (ValueError,IndexError,pyproj.exceptions.ProjError):
             pass
         finally:
@@ -698,7 +682,13 @@ class DrawingEditor(DrawingTools,QObject):
 
     def badge(self,p,pos,text):
         p.setFont(QFont("Segoe UI",9))
-        box=QRectF(pos.x()+9,pos.y()+8,p.fontMetrics().horizontalAdvance(text)+16,23)
+        fm = p.fontMetrics()
+        box = QRectF(0, 0, fm.horizontalAdvance(text) + 20, fm.height() + 10)
+        frame = QRectF(self.c.viewport().rect()).adjusted(6, 6, -6, -6)
+        if not frame.contains(pos) or frame.width() < box.width() or frame.height() < box.height():
+            return
+        box.moveTo(min(pos.x() + 9, frame.right() - box.width()),
+                   min(pos.y() + 8, frame.bottom() - box.height()))
         p.setPen(Qt.NoPen)
         p.setBrush(QColor("#13394b"))
         p.drawRoundedRect(box,5,5)
