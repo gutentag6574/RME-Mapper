@@ -1,6 +1,8 @@
 """Словарь переводов на русский язык (ru) для GeoPoint Mapper."""
 from __future__ import annotations
 
+from rme_mapper.models.marker_catalog import SYMBOLS
+
 
 TRANSLATIONS_RU: dict[str, str] = {
     "audit.tracks": 'Треки',
@@ -285,9 +287,7 @@ TRANSLATIONS_RU: dict[str, str] = {
     "unit.km": "км",
 
     # Формы маркеров
-    "shape.circle": "Круг",
-    "shape.square": "Квадрат",
-    "shape.triangle": "Треугольник",
+    **{f"shape.{key}": names[1] for key, names in SYMBOLS.items()},
 
     # Роли слоев карты
     "layer_role.boundary": "Граница",
@@ -387,7 +387,7 @@ TRANSLATIONS_RU: dict[str, str] = {
 
     # Ошибки валидации: Стиль точки
     "val.style.symbol_str": "Форма маркера должна быть строкой. Получено: {type}",
-    "val.style.symbol_unknown": "Недопустимая форма маркера: '{value}'. Разрешены: {allowed}",
+    "val.style.symbol_unknown": "Недопустимая форма маркера: '{value}'.",
     "val.style.size_empty": "Размер маркера не может быть пустым.",
     "val.style.size_format": "Размер маркера должен быть числом от {min} до {max} px.",
     "val.style.size_number": "Размер маркера должен быть числом.",
@@ -596,7 +596,7 @@ TRANSLATIONS_RU: dict[str, str] = {
     "import.err.lon_180_nonzero": "При долготе 180° минуты и секунды обязаны быть 0",
     "import.err.invalid_lon_dir": "Недопустимое направление долготы: '{value}' (ожидается E или W)",
     "import.err.dms_parse_error": "Ошибка разбора компонентов DMS: {error}",
-    "import.err.invalid_symbol": "Недопустимая форма маркера '{value}'. Допустимо: {allowed}",
+    "import.err.invalid_symbol": "Недопустимая форма маркера '{value}'.",
     "import.err.invalid_size": "Недопустимый размер маркера '{value}' (допустимо 4..50 px)",
     "import.err.incomplete_rgb": "Цвет маркера RGB должен содержать все 3 компонента (R, G, B)",
     "import.err.invalid_rgb": "Некорректные значения RGB (должны быть целыми числами 0..255)",
@@ -1379,4 +1379,3 @@ TRANSLATIONS_RU: dict[str, str] = {
     "sep.space": "Пробел ( )",
     "import.err.invalid_color": "Указан некорректный цвет.",
 }
-

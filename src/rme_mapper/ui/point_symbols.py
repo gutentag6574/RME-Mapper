@@ -25,14 +25,8 @@ def encode(pixmap):
 
 @lru_cache(maxsize=128)
 def pixmap(symbol):
-    px=QPixmap()
-    try:
-        raw=base64.b64decode(symbol[4:65540],validate=True)
-        if raw[:8]==b"\x89PNG\r\n\x1a\n" and max(int.from_bytes(raw[i:i+4],"big") for i in [16,20])<=128:
-            px.loadFromData(raw,"PNG")
-    except ValueError:
-        pass
-    return px
+    from rme_mapper.maps.marker_paths import marker_image
+    return QPixmap.fromImage(marker_image(symbol))
 
 
 def decorate(item,point):
@@ -133,23 +127,20 @@ def choose_symbol(w):
     layout=QVBoxLayout(dlg)
     form=QFormLayout()
     layout.addLayout(form)
-    combo=QComboBox()
-    combo.setIconSize(QSize(26,26))
-    for label,key in [(t("Круг","Circle"),"circle"),(t("Квадрат","Square"),"square"),(t("Треугольник","Triangle"),"triangle")]:
-        combo.addItem(label,key)
+    from .marker_picker import MarkerCombo
+    combo=MarkerCombo(dlg)
     def insert(label,key):
         if combo.findData(key)<0:
             combo.addItem(QIcon(pixmap(key)),label,key)
         combo.setCurrentIndex(combo.findData(key))
-    for i,pair in enumerate([("Метка","Pin"),("Ромб","Diamond"),("Крест","Cross"),("Звезда","Star"),("Цель","Target"),("Флаг","Flag")]):
-        insert(t(*pair),built_in(i))
+    insert(t("Цель","Target"),built_in(4))
     first=pts[0]
     insert(t("Свой значок","Custom"),first.symbol)
     size=spin(4,50,round(first.size))
     color=Color(QColor(first.red,first.green,first.blue).name())
     form.addRow(t("Символ","Symbol"),combo)
     form.addRow(t("Размер","Size"),size)
-    form.addRow(t("Цвет простых фигур","Basic shape color"),color)
+    form.addRow(t("Цвет формы","Shape color"),color)
     saved=json.loads(w._settings_service._get_str("drawing/markers","{}"))
     favorites=QComboBox()
     favorites.addItem(t("Выбрать стиль","Select style"))

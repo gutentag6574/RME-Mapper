@@ -11,6 +11,8 @@ from PySide6.QtGui import QBrush, QColor, QFont, QPainter, QPainterPath, QPen
 
 from rme_mapper.i18n import tr
 from rme_mapper.models.map_point import MapPoint
+from rme_mapper.models.marker_catalog import SYMBOLS
+from rme_mapper.maps.marker_paths import draw_marker, marker_path
 from rme_mapper.services.coordinate_service import CoordinateService
 from rme_mapper.services.geodesic_service import GeodesicService
 
@@ -128,14 +130,7 @@ class MapDecorationRenderer:
                 if include_zones and pt.zone_enabled and pt.radius_m > 0:
                     has_zones = True
 
-        items: list[tuple[str, str]] = []
-        # Порядок: Круг, Квадрат, Треугольник
-        if "circle" in shapes_present:
-            items.append(("circle", tr("shape.circle")))
-        if "square" in shapes_present:
-            items.append(("square", tr("shape.square")))
-        if "triangle" in shapes_present:
-            items.append(("triangle", tr("shape.triangle")))
+        items = [(key, tr(f"shape.{key}")) for key in SYMBOLS if key in shapes_present]
         if has_zones:
             items.append(("zone", tr("export.legend_zone")))
 
@@ -162,8 +157,21 @@ class MapDecorationRenderer:
         pad_x = 12.0 * scale_factor
         pad_y = 10.0 * scale_factor
 
-        card_w = max_text_w + icon_size + pad_x * 2.0 + 10.0 * scale_factor
-        card_h = pad_y * 2.0 + fm_title.height() + 8.0 * scale_factor + len(items) * row_height
+        col_width = max_text_w + icon_size + 10 * scale_factor
+        header_h = pad_y * 2 + fm_title.height() + 8 * scale_factor
+        available_h = image_rect.height() - 2 * margin - header_h - 68 * scale_factor
+        max_rows = max(1, int(available_h / row_height))
+        columns = math.ceil(len(items) / max_rows)
+        rows = math.ceil(len(items) / columns)
+        card_w = col_width * columns + pad_x * (columns + 1)
+        card_h = header_h + rows * row_height
+        # Fit dense legends proportionally on small images.
+        available_w = max(1.0, image_rect.width() - 2 * margin)
+        factor = min(1.0, available_w / card_w)
+        painter.save()
+        painter.scale(factor, factor)
+        image_rect = QRectF(0, 0, image_rect.width()/factor, image_rect.height()/factor)
+        margin /= factor
 
         # Вычисление координат по положению
         pos = (position or "bottom_right").lower()
@@ -190,28 +198,28 @@ class MapDecorationRenderer:
         painter.drawText(title_rect, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, legend_title)
 
         # Элементы легенды
-        curr_y = y + pad_y + fm_title.height() + 8.0 * scale_factor
         painter.setFont(item_font)
 
-        for kind, label in items:
-            row_rect = QRectF(x + pad_x, curr_y, card_w - pad_x * 2.0, row_height)
-            icon_center_x = x + pad_x + icon_size / 2.0
+        for idx, (kind, label) in enumerate(items):
+            col, row = divmod(idx, rows)
+            left = x + pad_x + col * (col_width + pad_x)
+            curr_y = y + pad_y + fm_title.height() + 8.0 * scale_factor + row * row_height
+            icon_center_x = left + icon_size / 2.0
             icon_center_y = curr_y + row_height / 2.0
 
             cls._draw_legend_icon(painter, kind, icon_center_x, icon_center_y, icon_size, scale_factor)
 
             text_rect = QRectF(
-                x + pad_x + icon_size + 8.0 * scale_factor,
+                left + icon_size + 8.0 * scale_factor,
                 curr_y,
-                card_w - pad_x * 2.0 - icon_size - 8.0 * scale_factor,
+                col_width - icon_size - 8.0 * scale_factor,
                 row_height,
             )
             painter.setPen(QPen(QColor("#374151")))
             painter.drawText(text_rect, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, label)
 
-            curr_y += row_height
-
-        return card_rect
+        painter.restore()
+        return QRectF(x*factor, y*factor, card_w*factor, card_h*factor)
 
     @classmethod
     def _draw_legend_icon(
@@ -228,23 +236,10 @@ class MapDecorationRenderer:
         border_pen = QPen(QColor("#4B5563"), max(1.0, 1.2 * scale_factor))
         fill_brush = QBrush(QColor("#3B82F6"))  # характерный синий для маркеров
 
-        if kind == "circle":
-            painter.setPen(border_pen)
+        if kind in SYMBOLS:
             painter.setBrush(fill_brush)
-            painter.drawEllipse(QPointF(cx, cy), half, half)
-        elif kind == "square":
             painter.setPen(border_pen)
-            painter.setBrush(fill_brush)
-            painter.drawRect(QRectF(cx - half, cy - half, size, size))
-        elif kind == "triangle":
-            path = QPainterPath()
-            path.moveTo(cx, cy - half)
-            path.lineTo(cx + half, cy + half)
-            path.lineTo(cx - half, cy + half)
-            path.closeSubpath()
-            painter.setPen(border_pen)
-            painter.setBrush(fill_brush)
-            painter.drawPath(path)
+            draw_marker(painter, marker_path(kind, size).translated(cx, cy), kind)
         elif kind == "zone":
             # Полупрозрачный круговой сектор зоны
             zone_brush = QBrush(QColor(220, 38, 38, 70))

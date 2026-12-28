@@ -8,10 +8,11 @@ from dataclasses import dataclass
 from typing import Any
 
 from rme_mapper.coordinates.validator import ValidationError
+from rme_mapper.models.marker_catalog import SYMBOLS
 
 logger = logging.getLogger("rme_mapper.models.point_style")
 
-ALLOWED_SYMBOLS: set[str] = {"circle", "square", "triangle"}
+ALLOWED_SYMBOLS: set[str] = set(SYMBOLS)
 ALLOWED_BORDER_STYLES: set[str] = {"solid", "dash", "dot"}
 MIN_SIZE: float = 4.0
 MAX_SIZE: float = 50.0
@@ -47,7 +48,7 @@ class StyleValidator:
 
     @classmethod
     def validate_symbol(cls, symbol: str) -> str:
-        """Проверка допустимой формы маркера ('circle', 'square', 'triangle')."""
+        """Проверка допустимой формы маркера."""
         if not isinstance(symbol, str):
             raise ValidationError("val.style.symbol_str", type=type(symbol).__name__)
 

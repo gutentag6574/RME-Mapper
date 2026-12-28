@@ -86,6 +86,7 @@ class AppSettingsService:
 
     def get_point_defaults(self) -> dict[str,Any]:
         import json,math,re
+        from rme_mapper.models.marker_catalog import SYMBOLS
         try:
             data=json.loads(self._get_str("points/defaults","{}"))
             if not isinstance(data,dict) or not data:
@@ -95,7 +96,7 @@ class AppSettingsService:
             if not math.isfinite(size) or not math.isfinite(radius):
                 return {}
             color=str(data.get("color","#dc1e1e"))
-            return dict(symbol=data.get("symbol") if data.get("symbol") in ("circle","square","triangle") else "circle",
+            return dict(symbol=data.get("symbol") if data.get("symbol") in SYMBOLS else "circle",
                 size=min(64,max(2,size)),radius_m=min(10000000,max(0,radius)),zone_enabled=data.get("zone_enabled") is True,
                 color=color if re.fullmatch(r"#[0-9a-fA-F]{6}",color) else "#dc1e1e")
         except (ValueError,TypeError):

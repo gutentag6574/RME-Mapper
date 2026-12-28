@@ -64,6 +64,7 @@ from rme_mapper.maps.attribution_overlay import AttributionOverlayWidget
 from rme_mapper.maps.online_tile_manager import OnlineTileManager
 from rme_mapper.maps.scale_overlay import ScaleOverlayWidget
 from rme_mapper.maps.measure_label import MeasureLabel
+from rme_mapper.maps.marker_paths import SymbolItem, marker_path
 from rme_mapper.models.map_layer import LayerRole, MapLayer
 from rme_mapper.models.map_point import MapPoint
 from rme_mapper.models.object_group import ObjectGroup
@@ -1684,25 +1685,7 @@ class MapCanvas(QGraphicsView):
     # Пользовательские точки (Этапы 4 и 6)
     # -------------------------------------------------------------------------
 
-    @staticmethod
-    def _create_marker_path(symbol: str, size: float) -> QPainterPath:
-        """Создание QPainterPath для формы маркера с центрированием в (0, 0)."""
-        path = QPainterPath()
-        half = size / 2.0
-        sym = "png:" if (symbol or "").startswith("png:") else (symbol or "circle").strip().lower()
-
-        if sym == "square" or sym.startswith("png:"):
-            path.addRect(-half, -half, size, size)
-        elif sym == "triangle":
-            # Симметричный треугольник, центрированный в (0, 0)
-            path.moveTo(0.0, -half)
-            path.lineTo(half, half)
-            path.lineTo(-half, half)
-            path.closeSubpath()
-        else:  # "circle" и по умолчанию
-            path.addEllipse(-half, -half, size, size)
-
-        return path
+    _create_marker_path = staticmethod(marker_path)
 
     def add_user_point(
         self,
@@ -1728,7 +1711,8 @@ class MapCanvas(QGraphicsView):
         py = point.latitude if map_y is None else float(map_y)
 
         path = self._create_marker_path(point.symbol, point.size)
-        item = QGraphicsPathItem(path)
+        item = SymbolItem(path)
+        item.setData(4, "png" if point.symbol.startswith("png:") else point.symbol)
 
         if point.stroke_width > 0:
             pen = QPen(
@@ -1782,7 +1766,8 @@ class MapCanvas(QGraphicsView):
                 for point, px, py, zone_polygon in points_data:
                     self._points_data[point.id] = point
                     path = self._create_marker_path(point.symbol, point.size)
-                    item = QGraphicsPathItem(path)
+                    item = SymbolItem(path)
+                    item.setData(4, "png" if point.symbol.startswith("png:") else point.symbol)
 
                     if point.stroke_width > 0:
                         pen = QPen(
@@ -1837,6 +1822,7 @@ class MapCanvas(QGraphicsView):
         if item is not None and isinstance(item, QGraphicsPathItem):
             path = self._create_marker_path(point.symbol, point.size)
             item.setPath(path)
+            item.setData(4, "png" if point.symbol.startswith("png:") else point.symbol)
 
             alpha = int(point.opacity * 255 / 100.0)
             brush = QBrush(QColor(point.red, point.green, point.blue, alpha))

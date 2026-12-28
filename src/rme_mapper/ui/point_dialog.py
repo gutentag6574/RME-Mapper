@@ -149,7 +149,8 @@ class MarkerPreviewWidget(QWidget):
             size=int(min(self.size_val,48))
             painter.drawPixmap(-size//2,-size//2,size,size,pixmap(self.symbol))
         else:
-            painter.drawPath(path)
+            from rme_mapper.maps.marker_paths import draw_marker
+            draw_marker(painter, path, self.symbol)
         painter.restore()
 
 
@@ -499,11 +500,9 @@ class PointDialog(QDialog):
         style_form = QFormLayout()
         style_form.setLabelAlignment(Qt.AlignmentFlag.AlignRight)
 
-        self.symbol_combo = QComboBox(self.style_box)
+        from .marker_picker import MarkerCombo
+        self.symbol_combo = MarkerCombo(self.style_box)
         self.symbol_combo.setObjectName("pointSymbolCombo")
-        self.symbol_combo.addItem("Круг", "circle")
-        self.symbol_combo.addItem("Квадрат", "square")
-        self.symbol_combo.addItem("Треугольник", "triangle")
         self.symbol_combo.currentIndexChanged.connect(self._on_style_input_changed)
         self.shape_label = QLabel("Форма:")
         style_form.addRow(self.shape_label, self.symbol_combo)
@@ -876,11 +875,7 @@ class PointDialog(QDialog):
         if hasattr(self, "shape_label"):
             self.shape_label.setText(tr("dialog.point.shape"))
         if hasattr(self, "symbol_combo"):
-            cur_idx = self.symbol_combo.currentIndex()
-            self.symbol_combo.setItemText(0, tr("shape.circle"))
-            self.symbol_combo.setItemText(1, tr("shape.square"))
-            self.symbol_combo.setItemText(2, tr("shape.triangle"))
-            self.symbol_combo.setCurrentIndex(cur_idx)
+            self.symbol_combo.retranslate()
 
         if hasattr(self, "size_label"):
             self.size_label.setText(tr("dialog.point.size"))
@@ -973,7 +968,9 @@ class PointDialog(QDialog):
         # Маркер
         if point.symbol.startswith("png:"):
             from .attachments import words
-            self.symbol_combo.addItem(words("Значок","Icon"),point.symbol)
+            from PySide6.QtGui import QIcon
+            from .point_symbols import pixmap
+            self.symbol_combo.addItem(QIcon(pixmap(point.symbol)), words("Значок","Icon"), point.symbol)
         idx = self.symbol_combo.findData(point.symbol)
         if idx >= 0:
             self.symbol_combo.setCurrentIndex(idx)

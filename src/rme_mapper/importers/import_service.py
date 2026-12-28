@@ -31,6 +31,7 @@ from rme_mapper.importers.models import (
 from rme_mapper.importers.xlsx_importer import XlsxImporter
 from rme_mapper.models.map_point import MapPoint
 from rme_mapper.models.object_group import ObjectGroup
+from rme_mapper.models.marker_catalog import ALIASES as SYMBOL_ALIASES
 from rme_mapper.models.point_style import ALLOWED_SYMBOLS, StyleValidator
 from rme_mapper.services.coordinate_service import CoordinateService
 from rme_mapper.services.project_service import MAX_PROJECT_POINTS
@@ -45,16 +46,6 @@ BOOL_TRUE_VALUES = {"true", "1", "yes", "да", "y", "д", "+", "t"}
 BOOL_FALSE_VALUES = {"false", "0", "no", "нет", "n", "н", "-", "f"}
 
 # Синонимы форм маркеров
-SYMBOL_ALIASES = {
-    "circle": "circle",
-    "круг": "circle",
-    "round": "circle",
-    "square": "square",
-    "квадрат": "square",
-    "triangle": "triangle",
-    "треугольник": "triangle",
-}
-
 # Синонимы единиц измерения радиуса
 UNIT_KM_VALUES = {"km", "км", "километр", "километры", "километров", "kilometer", "kilometers"}
 UNIT_M_VALUES = {"m", "м", "метр", "метры", "метров", "meter", "meters", ""}

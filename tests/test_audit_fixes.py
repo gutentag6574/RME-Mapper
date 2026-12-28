@@ -76,11 +76,19 @@ def test_broken_prj_keeps_affine_for_manual_crs(qapp,image):
 
 
 def test_no_duplicate_translation_keys():
+    from rme_mapper.models.marker_catalog import SYMBOLS
+    from rme_mapper.i18n.translations_ru import TRANSLATIONS_RU
+    from rme_mapper.i18n.translations_en import TRANSLATIONS_EN
+
     for lang in ('ru','en'):
         tree=ast.parse((Path(__file__).parents[1]/f'src/rme_mapper/i18n/translations_{lang}.py').read_text(encoding='utf-8'))
         value=next(n.value for n in tree.body if isinstance(n,(ast.Assign,ast.AnnAssign)) and isinstance(n.value,ast.Dict))
-        keys=[k.value for k in value.keys]
+        # The shape translations expand from the same catalogue as the picker.
+        keys = [k.value for k in value.keys if k is not None]
+        assert value.keys.count(None) == 1
+        keys.extend(f"shape.{symbol}" for symbol in SYMBOLS)
         assert len(keys)==len(set(keys))
+        assert set(keys) == set(TRANSLATIONS_RU if lang == 'ru' else TRANSLATIONS_EN)
 
 
 def test_world_file_functions_have_docstrings():

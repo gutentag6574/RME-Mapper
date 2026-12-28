@@ -352,9 +352,8 @@ class SettingsDialog(QDialog):
         points.setSpacing(8)
         defaults = self.s.get_point_defaults() if hasattr(self.s, "get_point_defaults") else {}
 
-        self.shape = QComboBox(grp_pts)
-        for name in ("circle", "square", "triangle"):
-            self.shape.addItem(tr(f"shape.{name}"), name)
+        from .marker_picker import MarkerCombo
+        self.shape = MarkerCombo(grp_pts)
         self.shape.setCurrentIndex(max(0, self.shape.findData(defaults.get("symbol", "circle"))))
         points.addRow(tr("audit.shape"), self.shape)
 

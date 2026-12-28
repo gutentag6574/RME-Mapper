@@ -1,0 +1,71 @@
+"""Stable point symbol IDs shared by projects, tables and the map."""
+from __future__ import annotations
+
+# Group, Russian name, English name. Keep the original three indices stable.
+GROUPS = {
+    "basic": ("Фигуры", "Shapes"),
+    "plants": ("Растительность", "Vegetation"),
+    "land": ("Вода и рельеф", "Water and terrain"),
+    "places": ("Сооружения", "Structures"),
+    "outdoors": ("Туризм", "Outdoors"),
+}
+
+SYMBOLS = {
+    "circle": ("basic", "Круг", "Circle"),
+    "square": ("basic", "Квадрат", "Square"),
+    "triangle": ("basic", "Треугольник", "Triangle"),
+    "diamond": ("basic", "Ромб", "Diamond"),
+    "pin": ("basic", "Метка", "Pin"),
+    "star": ("basic", "Звезда", "Star"),
+    "cross": ("basic", "Крест", "Cross"),
+    "flag": ("basic", "Флаг", "Flag"),
+    "plant": ("plants", "Растение", "Plant"),
+    "grass": ("plants", "Трава", "Grass"),
+    "shrub": ("plants", "Кустарник", "Shrub"),
+    "tree": ("plants", "Дерево", "Tree"),
+    "pine": ("plants", "Ель", "Fir tree"),
+    "forest": ("plants", "Лес", "Forest"),
+    "leaf": ("plants", "Лист", "Leaf"),
+    "flower": ("plants", "Цветок", "Flower"),
+    "wheat": ("plants", "Колос", "Wheat"),
+    "reeds": ("plants", "Камыш", "Reeds"),
+    "cactus": ("plants", "Кактус", "Cactus"),
+    "palm": ("plants", "Пальма", "Palm"),
+    "mushroom": ("plants", "Гриб", "Mushroom"),
+    "stump": ("plants", "Пень", "Stump"),
+    "orchard": ("plants", "Сад", "Orchard"),
+    "clover": ("plants", "Клевер", "Clover"),
+    "water": ("land", "Вода", "Water"),
+    "waves": ("land", "Водоём", "Lake"),
+    "river": ("land", "Река", "River"),
+    "spring": ("land", "Родник", "Spring"),
+    "mountain": ("land", "Гора", "Mountain"),
+    "hills": ("land", "Холмы", "Hills"),
+    "rock": ("land", "Камень", "Rock"),
+    "cave": ("land", "Пещера", "Cave"),
+    "house": ("places", "Дом", "House"),
+    "building": ("places", "Здание", "Building"),
+    "factory": ("places", "Завод", "Factory"),
+    "tower": ("places", "Опора ЛЭП", "Power pylon"),
+    "bridge": ("places", "Мост", "Bridge"),
+    "well": ("places", "Колодец", "Well"),
+    "fence": ("places", "Забор", "Fence"),
+    "windmill": ("places", "Мельница", "Windmill"),
+    "tent": ("outdoors", "Палатка", "Tent"),
+    "fire": ("outdoors", "Костёр", "Campfire"),
+    "camera": ("outdoors", "Фото", "Camera"),
+    "signpost": ("outdoors", "Указатель", "Signpost"),
+    "bench": ("outdoors", "Скамейка", "Bench"),
+    "boat": ("outdoors", "Лодка", "Boat"),
+    "fish": ("outdoors", "Рыба", "Fish"),
+    "paw": ("outdoors", "След зверя", "Paw print"),
+}
+
+ALIASES = {s.lower(): key for key, (_, ru, en) in SYMBOLS.items() for s in (key, ru, en)}
+ALIASES.update({
+    "round": "circle", "куст": "shrub", "bush": "shrub",
+    "росток": "plant", "sprout": "plant", "ёлка": "pine", "елка": "pine",
+    "сосна": "pine", "хвойное дерево": "pine", "лиственное дерево": "tree",
+    "водоем": "waves", "озеро": "waves", "тростник": "reeds",
+    "опора": "tower", "фотоаппарат": "camera", "домик": "house",
+})

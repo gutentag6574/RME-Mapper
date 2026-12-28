@@ -633,12 +633,13 @@ class PointsPanel(QWidget):
         """Удобный метод добавления точки (модели MapPoint) в таблицу."""
         from rme_mapper.models.map_point import MapPoint
         if isinstance(point, MapPoint):
+            from .properties_panel import get_symbol_display_name
             return self.add_row(
                 num=str(self.points_table.rowCount() + 1),
                 name=point.name,
                 lat=f"{point.latitude:.6f}",
                 lon=f"{point.longitude:.6f}",
-                shape=point.symbol,
+                shape=get_symbol_display_name(point.symbol),
                 radius=f"{point.radius_m:.1f}" if point.zone_enabled else "-",
                 point_id=point.id,
                 object_number=point.object_number,

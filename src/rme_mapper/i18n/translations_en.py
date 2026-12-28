@@ -1,6 +1,8 @@
 """English translations dictionary (en) for GeoPoint Mapper."""
 from __future__ import annotations
 
+from rme_mapper.models.marker_catalog import SYMBOLS
+
 
 TRANSLATIONS_EN: dict[str, str] = {
     "audit.tracks": 'Tracks',
@@ -285,9 +287,7 @@ TRANSLATIONS_EN: dict[str, str] = {
     "unit.km": "km",
 
     # Marker shapes
-    "shape.circle": "Circle",
-    "shape.square": "Square",
-    "shape.triangle": "Triangle",
+    **{f"shape.{key}": names[2] for key, names in SYMBOLS.items()},
 
     # Layer roles
     "layer_role.boundary": "Boundary",
@@ -387,7 +387,7 @@ TRANSLATIONS_EN: dict[str, str] = {
 
     # Validation errors: Marker style
     "val.style.symbol_str": "Marker shape must be a string. Got: {type}",
-    "val.style.symbol_unknown": "Invalid marker shape: '{value}'. Allowed: {allowed}",
+    "val.style.symbol_unknown": "Invalid marker shape: '{value}'.",
     "val.style.size_empty": "Marker size cannot be empty.",
     "val.style.size_format": "Marker size must be a number from {min} to {max} px.",
     "val.style.size_number": "Marker size must be a number.",
@@ -596,7 +596,7 @@ TRANSLATIONS_EN: dict[str, str] = {
     "import.err.lon_180_nonzero": "For 180° longitude, minutes and seconds must be 0",
     "import.err.invalid_lon_dir": "Invalid longitude direction: '{value}' (expected E or W)",
     "import.err.dms_parse_error": "DMS components parsing error: {error}",
-    "import.err.invalid_symbol": "Invalid marker shape '{value}'. Allowed: {allowed}",
+    "import.err.invalid_symbol": "Invalid marker shape '{value}'.",
     "import.err.invalid_size": "Invalid marker size '{value}' (allowed 4..50 px)",
     "import.err.incomplete_rgb": "Marker RGB color must contain all 3 components (R, G, B)",
     "import.err.invalid_rgb": "Invalid RGB values (must be integers 0..255)",
@@ -1379,5 +1379,3 @@ TRANSLATIONS_EN: dict[str, str] = {
     "sep.space": "Space ( )",
     "import.err.invalid_color": "Invalid color specified.",
 }
-
-

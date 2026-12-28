@@ -33,6 +33,7 @@ from rme_mapper.exporters.decorations import MapDecorationRenderer
 from rme_mapper.exporters.models import ImageExportOptions
 from rme_mapper.models.map_layer import MapLayer
 from rme_mapper.models.map_point import MapPoint
+from rme_mapper.maps.marker_paths import draw_marker, marker_path
 from rme_mapper.services.coordinate_service import CoordinateService
 from rme_mapper.services.geodesic_service import GeodesicService
 from rme_mapper.services.grid_calculator import GridCalculator
@@ -683,17 +684,18 @@ class MapRenderer:
             painter.setPen(outline_pen)
             painter.setBrush(fill_brush)
 
-            if sym == "square":
-                painter.drawRect(QRectF(px - half, py - half, marker_size, marker_size))
-            elif sym == "triangle":
-                path = QPainterPath()
-                path.moveTo(px, py - half)
-                path.lineTo(px + half, py + half)
-                path.lineTo(px - half, py + half)
-                path.closeSubpath()
-                painter.drawPath(path)
-            else:  # circle
-                painter.drawEllipse(QPointF(px, py), half, half)
+            if (pt.symbol or "").startswith("png:"):
+                from rme_mapper.maps.marker_paths import marker_image
+                image = marker_image(pt.symbol)
+                if not image.isNull():
+                    painter.save()
+                    painter.setOpacity(pt.opacity / 100)
+                    painter.drawImage(QRectF(px-half, py-half, marker_size, marker_size), image)
+                    painter.restore()
+                    continue
+                sym = "circle"
+            path = marker_path(sym, marker_size).translated(px, py)
+            draw_marker(painter, path, sym)
 
     @classmethod
     def _render_labels(

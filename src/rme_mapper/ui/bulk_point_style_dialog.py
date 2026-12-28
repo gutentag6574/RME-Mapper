@@ -80,10 +80,8 @@ class BulkPointStyleDialog(QDialog):
 
         # Форма маркера
         self.chk_symbol = QCheckBox(tr("dialog.bulk_style.change_symbol"), self)
-        self.combo_symbol = QComboBox(self)
-        self.combo_symbol.addItem(tr("shape.circle"), "circle")
-        self.combo_symbol.addItem(tr("shape.square"), "square")
-        self.combo_symbol.addItem(tr("shape.triangle"), "triangle")
+        from .marker_picker import MarkerCombo
+        self.combo_symbol = MarkerCombo(self)
         self.combo_symbol.setEnabled(False)
         marker_layout.addRow(self.chk_symbol, self.combo_symbol)
 

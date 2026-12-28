@@ -1,6 +1,5 @@
 """Сервис сохранения, загрузки и валидации проектов GeoPoint Mapper (*.gpmap, *.rmeproject)."""
 from __future__ import annotations
-from rme_mapper.models.project_data import attachment_paths
 
 
 import json
@@ -17,6 +16,8 @@ from rme_mapper.models.map_point import MapPoint
 from rme_mapper.models.object_group import ObjectGroup
 from rme_mapper.models.point_style import StyleValidator
 from rme_mapper.models.project_data import (
+    attachment_paths,
+    project_symbol,
     PRIMARY_PROJECT_FORMAT,
     LEGACY_PROJECT_FORMAT,
     SUPPORTED_PROJECT_FORMATS,
@@ -334,7 +335,7 @@ class ProjectService:
                 CoordinateValidator.validate_longitude(lon)
 
                 # Валидация стиля
-                sym = StyleValidator.validate_symbol(str(pt_dict.get("symbol", "circle")))
+                sym = StyleValidator.validate_symbol(project_symbol(pt_dict))
                 size = StyleValidator.validate_size(pt_dict.get("size", 12.0))
                 r, g, b = StyleValidator.validate_rgb(
                     pt_dict.get("red", 220),

@@ -7,6 +7,15 @@ from typing import Any
 from uuid import uuid4
 
 from rme_mapper.models.map_point import MapPoint
+from rme_mapper.models.marker_catalog import SYMBOLS
+
+
+def project_symbol(data: dict[str, Any]) -> str:
+    """Prefer a supported gallery shape, falling back to the legacy marker."""
+    shape = data.get("marker_shape")
+    if isinstance(shape, str) and shape in SYMBOLS:
+        return shape
+    return str(data.get("symbol", "circle"))
 
 
 def attachment_paths(data):
@@ -184,6 +193,10 @@ class ProjectPointData:
         """Преобразование в словарь для JSON-сериализации."""
         # All other point fields are scalar. Copy only the mutable list.
         data = vars(self).copy()
+        # Clients up to 1.5.2 skip the entire point for unknown symbol IDs.
+        if self.symbol not in ("circle", "square", "triangle") and self.symbol in SYMBOLS:
+            data["marker_shape"] = self.symbol
+            data["symbol"] = "circle"
         if self.attachments:
             data["attachments"] = list(self.attachments)
         else:
@@ -203,7 +216,7 @@ class ProjectPointData:
             longitude=float(data["longitude"]),
             source_crs=str(data.get("source_crs", "OGC:CRS84")),
             visible=bool(data.get("visible", True)),
-            symbol=str(data.get("symbol", "circle")),
+            symbol=project_symbol(data),
             size=float(data.get("size", 12.0)),
             red=int(data.get("red", 220)),
             green=int(data.get("green", 30)),

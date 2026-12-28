@@ -783,12 +783,12 @@ def test_56_style_symbol_error_ru_en():
     """56. Ошибка недопустимой формы маркера локализована."""
     set_language("ru")
     with pytest.raises(ValidationError) as exc_ru:
-        StyleValidator.validate_symbol("star")
+        StyleValidator.validate_symbol("unknown-marker")
     assert "Недопустимая форма маркера" in str(exc_ru.value)
 
     set_language("en")
     with pytest.raises(ValidationError) as exc_en:
-        StyleValidator.validate_symbol("star")
+        StyleValidator.validate_symbol("unknown-marker")
     assert "Invalid marker shape" in str(exc_en.value)
 
 
