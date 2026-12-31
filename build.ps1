@@ -49,11 +49,13 @@ $payload=@("output\portable\GeoPointMapper2.exe","output\portable\README.md","ou
 if(Test-Path $dll){$payload+="output\portable\WebView2Loader.dll"}
 Compress-Archive -LiteralPath $payload -DestinationPath $artifacts[0] -Force
 if (!$Iscc){
- foreach ($path in @('..\tools\innosetup\ISCC.exe',"$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe","$([Environment]::GetFolderPath('ProgramFilesX86'))\Inno Setup 6\ISCC.exe")) {
+ foreach ($path in @('.tools\inno\ISCC.exe','..\tools\innosetup\ISCC.exe',"$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe","$([Environment]::GetFolderPath('ProgramFilesX86'))\Inno Setup 6\ISCC.exe")) {
   if(Test-Path -LiteralPath $path){$Iscc=(Resolve-Path -LiteralPath $path).Path;break}
  }
 }
 if ($Iscc){
+    & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 /win32icon:src-tauri\icons\icon.ico /out:output\LegacyLauncher.exe LegacyLauncher.cs
+    Assert-MapperBuild 'Legacy launcher'
     & $Iscc /Qp installer.iss
     Assert-MapperBuild 'Inno Setup'
     $artifacts+='output\GeoPointMapper-2.0.0-Setup-x64.exe'
