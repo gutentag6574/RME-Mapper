@@ -1,0 +1,42 @@
+{
+  "name": "geopoint-mapper",
+  "version": "2.0.0",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 1420 --strictPort",
+    "build": "tsc --noEmit && vite build",
+    "tauri": "tauri",
+    "test": "playwright test"
+  },
+  "dependencies": {
+    "@mapbox/shp-write": "0.4.3",
+    "@tauri-apps/api": "2.13.0",
+    "@turf/turf": "7.5.1",
+    "exceljs": "4.4.0",
+    "fflate": "0.8.4",
+    "geographiclib-geodesic": "2.3.0",
+    "geotiff": "3.1.0-beta.0",
+    "jspdf": "4.2.1",
+    "lucide-react": "1.96.0",
+    "ol": "10.11.0",
+    "papaparse": "5.7.2",
+    "proj4": "2.23.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "shpjs": "6.2.0",
+    "sql.js": "1.17.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@tauri-apps/cli": "2.13.1",
+    "@types/papaparse": "5.5.3",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@types/shpjs": "3.4.7",
+    "@types/sql.js": "1.16.1",
+    "prettier": "3.10.3",
+    "typescript": "5.9.3",
+    "vite": "7.3.8"
+  }
+}

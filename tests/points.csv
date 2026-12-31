@@ -1,0 +1,4 @@
+name;latitude;longitude;marker_shape;description;color;radius_m
+Ель;56.64;47.88;tree;Учёт;#008855;20
+Дом;56.63;47.89;house;Осмотр;#884433;30
+Ошибка;167;35;circle;;#555566;0

@@ -1,0 +1,11 @@
+* text=auto eol=lf
+*.exe binary
+*.dll binary
+*.zip binary
+*.xlsx binary
+*.tif binary
+*.gpkg binary
+*.png binary
+*.ico binary
+/windows/* -text
+/tests/legacy-input/* -text whitespace=cr-at-eol
